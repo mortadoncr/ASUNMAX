@@ -33,9 +33,15 @@ $('start').onclick = async () => {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
     // Sur iPhone, la vidéo doit être visible AVANT play(), sinon elle ne démarre jamais
     $('setup').hidden = true; $('live').hidden = false;
-    const v = $('video'); v.setAttribute('playsinline', ''); v.muted = true; v.srcObject = stream;
-    await Promise.race([v.play(), new Promise((_, rej) => setTimeout(() => rej(new Error('la vidéo ne démarre pas')), 6000))]);
-    if (!v.videoWidth) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
+    const v = $('video'); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.muted = true; v.srcObject = stream;
+    v.play().catch(() => {}); // sur iPhone la promesse peut ne jamais se résoudre : on attend les images, pas la promesse
+    if (!(await waitFrames(v, 4000))) {
+      // Safari bloque la lecture sans geste : un toucher de l'utilisateur la débloque
+      $('tapPlay').hidden = false;
+      await new Promise((res) => { $('tapPlay').onclick = () => { v.play().catch(() => {}); res(); }; });
+      $('tapPlay').hidden = true;
+      if (!(await waitFrames(v, 6000))) throw new Error('aucune image reçue de la caméra. ' + diag(stream, v));
+    }
     vision = new Vision({ apiKey: cfg.apiKey });
     tracker = new Tracker(profiles, cfg.pseudo);
     running = true; $('status').textContent = '🎥 caméra OK';
@@ -47,6 +53,20 @@ $('start').onclick = async () => {
     showErr(e.name === 'NotAllowedError' ? 'Caméra refusée. Réglages → Safari → Caméra → Autoriser (ou Réglages → Confidentialité → Caméra), puis réessaie.' : 'Caméra : ' + (e.message || e.name));
   } finally { $('start').disabled = false; $('start').textContent = '🎥 Démarrer la caméra'; }
 };
+// Attend que la vidéo reçoive vraiment des images
+async function waitFrames(v, ms) {
+  const t = Date.now();
+  while (Date.now() - t < ms) { if (v.videoWidth > 0 && v.readyState >= 2) return true; await new Promise((r) => setTimeout(r, 150)); }
+  return false;
+}
+function diag(stream, v) {
+  const tr = stream?.getVideoTracks?.()[0], st = tr?.getSettings?.() || {};
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  return `[diagnostic : piste=${tr ? tr.readyState : 'aucune'}, active=${tr?.enabled}, muette=${tr?.muted}, ${st.width || '?'}x${st.height || '?'}, ` +
+    `vidéo=${v.videoWidth}x${v.videoHeight} état=${v.readyState}, appli écran d'accueil=${standalone ? 'oui' : 'non'}, ${navigator.userAgent.match(/OS [\d_]+/)?.[0] || ''}]` +
+    (standalone ? ' → Essaie en ouvrant la page directement dans Safari (pas depuis l\'icône).' : '');
+}
+
 $('pause').onclick = () => { running = !running; $('pause').textContent = running ? '⏸' : '▶'; if (running) loop(); };
 $('now').onclick = () => shoot(true);
 $('back').onclick = () => { running = false; stream?.getTracks().forEach((t) => t.stop()); wakeLock?.release?.(); $('live').hidden = true; $('setup').hidden = false; };
