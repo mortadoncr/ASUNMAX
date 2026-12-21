@@ -1,0 +1,46 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poker IA – IA gratuite sur ton ordinateur</title><link rel="stylesheet" href="style.css">
+<style>pre{background:#0b1220;padding:.6em .8em;border-radius:6px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;font-size:.85rem}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a3547;padding:.35em;text-align:left;vertical-align:top}</style></head><body><div class="wrap">
+<h1>💻 IA gratuite sur ton ordinateur</h1>
+<p>Au lieu de payer Claude, l'iPhone envoie la photo à une IA ouverte qui tourne sur ton ordinateur (Ollama). Le reste (calcul du coup, mémoire des adversaires) reste sur l'iPhone. L'ordinateur doit être allumé pendant la partie.</p>
+
+<div class="box"><h2>0. Ton ordi est-il assez puissant ?</h2>
+<table><tr><th>Ordinateur</th><th>Modèle conseillé</th><th>Temps par photo (estimé)</th></tr>
+<tr><td>Mac M1/M2/M3/M4, 16 Go ou plus</td><td><code>qwen2.5vl:7b</code></td><td>~3–8 s</td></tr>
+<tr><td>Mac M1/M2, 8 Go</td><td><code>qwen2.5vl:3b</code></td><td>~2–5 s</td></tr>
+<tr><td>PC avec carte NVIDIA, 8 Go de mémoire vidéo ou plus</td><td><code>qwen2.5vl:7b</code></td><td>~2–5 s</td></tr>
+<tr><td>PC avec petite carte graphique (4–6 Go)</td><td><code>qwen2.5vl:3b</code></td><td>~3–8 s</td></tr>
+<tr><td>Mac Intel ou PC sans carte graphique</td><td colspan="2">Trop lent (30 s et plus) : garde Claude</td></tr></table>
+<p class="note">Ces temps sont des estimations : le coach affiche le vrai temps (« ⚡ conseil en … s »). Les petits modèles lisent moins bien que Claude, surtout les petits chiffres et les pseudos.</p></div>
+
+<div class="box"><h2>1. Installer Ollama et le modèle</h2>
+<p>Télécharge Ollama sur <b>ollama.com/download</b> et installe-le. Puis ouvre un terminal (Mac : app « Terminal » ; Windows : « PowerShell ») :</p>
+<pre>ollama pull qwen2.5vl:7b</pre>
+<p class="note">Environ 6 Go à télécharger (3 Go pour <code>qwen2.5vl:3b</code>). Une seule fois.</p></div>
+
+<div class="box"><h2>2. Autoriser le site à parler à Ollama</h2>
+<p>Quitte d'abord l'appli Ollama (icône 🦙 dans la barre de menus ou près de l'horloge → Quit). Puis lance-la avec l'autorisation, et <b>laisse cette fenêtre ouverte</b> :</p>
+<p><b>Mac :</b></p><pre>OLLAMA_ORIGINS=https://asunmax.netlify.app ollama serve</pre>
+<p><b>Windows (PowerShell) :</b></p><pre>$env:OLLAMA_ORIGINS="https://asunmax.netlify.app"; ollama serve</pre></div>
+
+<div class="box"><h2>3. Ouvrir un tunnel https</h2>
+<p>Safari n'accepte de parler qu'à une adresse https. Cloudflare donne une adresse gratuite, sans compte. Installe <b>cloudflared</b> une fois :</p>
+<p><b>Mac :</b> <code>brew install cloudflared</code> &nbsp; <b>Windows :</b> <code>winget install --id Cloudflare.cloudflared</code></p>
+<p>Puis, dans une <b>deuxième</b> fenêtre de terminal :</p>
+<pre>cloudflared tunnel --url http://localhost:11434 --http-host-header localhost:11434</pre>
+<p>Il affiche une adresse du genre <code>https://mots-au-hasard.trycloudflare.com</code>. Copie-la (elle change à chaque lancement).</p>
+<p class="note">Tant que le tunnel tourne, quelqu'un qui connaît cette adresse pourrait utiliser ton Ollama. Elle est aléatoire ; ferme le tunnel (Ctrl+C) après la partie.</p></div>
+
+<div class="box"><h2>4. Régler le coach sur l'iPhone</h2>
+<p>Dans le coach : <b>Qui lit l'image ?</b> → « 💻 Mon ordinateur ». Colle l'adresse du tunnel, mets le nom du modèle, puis <b>🔌 Tester la connexion</b>. Si c'est ✅, démarre la caméra.</p>
+<p class="note">La première photo est plus lente : l'ordinateur charge le modèle en mémoire (jusqu'à 30 s). Ensuite il reste chargé 30 minutes.</p>
+<p><a href="coach.html"><button class="primary">Ouvrir le coach</button></a></p></div>
+
+<div class="box"><h2>En cas de problème</h2>
+<table><tr><th>Message</th><th>Solution</th></tr>
+<tr><td>Ordinateur injoignable</td><td>Les 2 fenêtres de terminal sont-elles ouvertes ? L'adresse du tunnel est-elle la dernière affichée ? L'étape 2 (OLLAMA_ORIGINS) a-t-elle été faite ?</td></tr>
+<tr><td>Ollama refuse la page (403)</td><td>Refais l'étape 2 en ayant bien quitté l'appli Ollama avant.</td></tr>
+<tr><td>Modèle absent</td><td><code>ollama pull</code> le modèle, ou corrige son nom dans le coach.</td></tr>
+<tr><td>Plus de 30 s</td><td>Prends <code>qwen2.5vl:3b</code>, ou garde Claude.</td></tr></table></div>
+</div></body></html>

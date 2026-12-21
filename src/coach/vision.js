@@ -77,6 +77,62 @@ export class Vision {
   }
 }
 
+// ---- Option 2 : IA ouverte sur TON ordinateur (Ollama), gratuite ----
+// Les petits modèles ne lisent pas les descriptions du schéma : on explique les clés dans le prompt.
+const LOCAL_SYSTEM = SYSTEM + `
+Réponds UNIQUEMENT en JSON avec ces clés :
+v = true si une table est lisible ; h = mes 2 cartes (joueur en bas de l'écran) ; b = cartes communes au centre ;
+pot = pot total ; bb = grosse blinde ou null ; tc = montant sur le bouton Suivre/Call (0 si Check, null si aucun bouton) ;
+me = true si c'est à moi de jouer (boutons d'action visibles) ;
+p = liste des joueurs : n = pseudo exact, me = true si c'est moi, s = tapis, b = mise posée devant lui (0 si aucune),
+st = "a" actif / "f" couché / "i" à tapis / "o" éliminé, t = true si c'est à lui de parler, sc = cartes retournées sinon [].`;
+
+export const DEFAULT_LOCAL_MODEL = 'qwen2.5vl:7b';
+
+export class LocalVision {
+  constructor({ url, model }) {
+    this.url = (url || '').trim().replace(/\/+$/, '');
+    this.model = (model || '').trim() || DEFAULT_LOCAL_MODEL;
+    this.spent = 0; this.calls = 0; this.local = true; // gratuit
+  }
+  async read(jpegBase64) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+    let r;
+    try {
+      r = await fetch(this.url + '/api/chat', {
+        method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: this.model, stream: false, format: SCHEMA, keep_alive: '30m',
+          options: { temperature: 0, num_predict: 600 },
+          messages: [{ role: 'system', content: LOCAL_SYSTEM }, { role: 'user', content: 'Table ?', images: [jpegBase64] }],
+        }),
+      });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'Ton ordinateur met plus de 30 s : modèle trop lourd ou pas de carte graphique' : 'Ordinateur injoignable : vérifie que Ollama et le tunnel tournent, et l\'adresse');
+    } finally { clearTimeout(to); }
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      if (r.status === 404 && /model/i.test(t)) throw new Error(`Modèle « ${this.model} » absent : lance « ollama pull ${this.model} » sur l'ordi`);
+      if (r.status === 403) throw new Error('Ollama refuse la page : règle OLLAMA_ORIGINS (voir le guide)');
+      throw new Error(`Ollama ${r.status} ${t.slice(0, 80)}`);
+    }
+    const j = await r.json();
+    this.calls++;
+    let c;
+    try { c = JSON.parse(j.message?.content || ''); } catch { throw new Error('Réponse illisible du modèle local'); }
+    return expand(c);
+  }
+  // Test rapide : l'ordinateur répond-il, et le modèle est-il installé ?
+  async check() {
+    let r;
+    try { r = await fetch(this.url + '/api/tags'); } catch { throw new Error('Ordinateur injoignable (adresse du tunnel ? Ollama lancé ? OLLAMA_ORIGINS ?)'); }
+    if (!r.ok) throw new Error('Ollama répond ' + r.status);
+    const names = ((await r.json()).models || []).map((m) => m.name);
+    const ok = names.some((n) => n === this.model || n === this.model + ':latest' || n.split(':')[0] === this.model);
+    return { ok, names };
+  }
+}
+
 export function describeError(e) {
   if (e instanceof Anthropic.AuthenticationError) return 'Clé API invalide';
   if (e instanceof Anthropic.RateLimitError) return 'Trop de requêtes, ralentis l\'intervalle';

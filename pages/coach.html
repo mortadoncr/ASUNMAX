@@ -24,7 +24,16 @@
   <p class="note">Filme l'écran de la partie : l'IA lit les cartes, les pseudos, les mises et le temps de réflexion de chacun, puis te dit quoi jouer et pourquoi.</p>
   <p id="standaloneWarn" hidden style="background:#3b2a07;border-left:3px solid #f5c542;padding:.5em .7em;border-radius:6px">⚠ Cette icône date de l'ancienne version : sur iOS 17, la caméra y est bloquée. <b>Supprime l'icône</b> (appui long → Supprimer le signet), ouvre <b>asunmax.netlify.app/coach.html</b> dans Safari, puis <b>Partager → Sur l'écran d'accueil</b> à nouveau : la nouvelle icône ouvrira l'appli dans Safari, où la caméra marche.</p>
   <div class="box">
-    <label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+    <label>Qui lit l'image ?</label><select id="provider">
+      <option value="claude" selected>☁️ Claude Haiku (payant, ~0,03 centime par photo, le plus fiable)</option>
+      <option value="ollama">💻 Mon ordinateur, IA ouverte Ollama (gratuit)</option></select>
+    <div id="claudeBox"><label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off"></div>
+    <div id="ollamaBox" hidden>
+      <label>Adresse de ton ordinateur (tunnel https)</label><input id="ollamaUrl" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" autocapitalize="off">
+      <label>Modèle de vision</label><input id="ollamaModel" placeholder="qwen2.5vl:7b" autocapitalize="off">
+      <p><button id="testLocal">🔌 Tester la connexion</button> <span id="testOut" class="note"></span></p>
+      <p class="note">Guide d'installation sur l'ordi : <a href="ollama.html">asunmax.netlify.app/ollama.html</a>. Ton ordinateur doit rester allumé pendant la partie.</p>
+    </div>
     <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
     <label>Quand prendre une photo ?</label><select id="trigger">
       <option value="tour" selected>📍 Seulement quand c'est mon tour (le moins cher, 1 photo par tour)</option>

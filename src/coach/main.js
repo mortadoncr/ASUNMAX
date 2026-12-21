@@ -1,4 +1,4 @@
-import { Vision, describeError } from './vision.js';
+import { Vision, LocalVision, describeError } from './vision.js';
 import { Tracker } from './tracker.js';
 import { Profiles } from '../engine/profiles.js';
 import { advise } from '../engine/advisor.js';
@@ -10,12 +10,32 @@ const profiles = new Profiles('poker-ia-coach');
 navigator.storage?.persist?.().catch(() => {});
 if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('standaloneWarn').hidden = false;
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
-['apiKey', 'pseudo', 'interval', 'voice', 'tournoi', 'trigger'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
+['provider', 'ollamaUrl', 'ollamaModel', 'apiKey', 'pseudo', 'interval', 'voice', 'tournoi', 'trigger'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
 let vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
 
+// Qui lit l'image : Claude (payant, fiable) ou l'IA ouverte de ton ordinateur (gratuit)
+const isLocal = () => cfg.provider === 'ollama';
+const makeVision = () => (isLocal() ? new LocalVision({ url: cfg.ollamaUrl, model: cfg.ollamaModel }) : new Vision({ apiKey: cfg.apiKey }));
+function needSetup() {
+  if (isLocal()) return /^https:\/\//.test(cfg.ollamaUrl) ? null : 'Mets l\'adresse https du tunnel de ton ordinateur (voir le guide).';
+  return cfg.apiKey ? null : 'Il faut une clé API Anthropic (console.anthropic.com).';
+}
+function showProvider() { const l = $('provider').value === 'ollama'; $('claudeBox').hidden = l; $('ollamaBox').hidden = !l; }
+$('provider').onchange = showProvider; showProvider();
+$('testLocal').onclick = async () => {
+  saveCfg(); const out = $('testOut');
+  if (!/^https:\/\//.test(cfg.ollamaUrl)) { out.textContent = '⚠ L\'adresse doit commencer par https://'; return; }
+  out.textContent = '⏳ Test…';
+  try {
+    const lv = new LocalVision({ url: cfg.ollamaUrl, model: cfg.ollamaModel }), t0 = performance.now(), { ok, names } = await lv.check();
+    out.textContent = ok ? `✅ Ordinateur connecté (${Math.round(performance.now() - t0)} ms), modèle ${lv.model} installé.`
+      : `⚠ Connecté, mais le modèle ${lv.model} n'est pas installé. Modèles trouvés : ${names.join(', ') || 'aucun'}.`;
+  } catch (e) { out.textContent = '⚠ ' + e.message; }
+};
+
 function saveCfg() {
-  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', trigger: $('trigger').value, interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
+  Object.assign(cfg, { provider: $('provider').value, ollamaUrl: $('ollamaUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim(), apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', trigger: $('trigger').value, interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
@@ -27,7 +47,7 @@ window.addEventListener('unhandledrejection', (e) => showErr(e.reason?.message |
 $('start').onclick = async () => {
   $('errBox').hidden = true;
   saveCfg();
-  if (!cfg.apiKey) return showErr('Il faut une clé API Anthropic (console.anthropic.com).');
+  { const m = needSetup(); if (m) return showErr(m); }
   if (!navigator.mediaDevices?.getUserMedia) return showErr('Caméra indisponible : ouvre la page en https dans Safari.');
   $('start').disabled = true; $('start').textContent = '⏳ Ouverture de la caméra…';
   try {
@@ -51,7 +71,7 @@ $('start').onclick = async () => {
         if (!(await waitFrames(v, 5000))) throw new Error('aucune image reçue de la caméra. ' + diag(stream, v));
       }
     }
-    vision = new Vision({ apiKey: cfg.apiKey });
+    vision = makeVision();
     tracker = new Tracker(profiles, cfg.pseudo);
     running = true; setupTrigger();
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
@@ -109,7 +129,7 @@ $('resetStats').onclick = () => { if (confirm('Effacer tous les profils ?')) { p
 //  - 'manuel'  : 1 photo quand tu touches l'écran
 //  - 'continu' : photo dès que l'écran change (mesure les temps de réflexion, plus cher)
 let lastThumb = null, lastSent = 0, skipped = 0, turnRef = null, turnFired = false, offSince = 0, calibrating = false;
-function costTxt() { return `${vision.calls} photo${vision.calls > 1 ? 's' : ''} · ${(vision.spent * 100).toFixed(2).replace('.', ',')} c$`; }
+function costTxt() { return `${vision.calls} photo${vision.calls > 1 ? 's' : ''} · ${vision.local ? '💻 gratuit' : (vision.spent * 100).toFixed(2).replace('.', ',') + ' c$'}`; }
 function loop() {
   if (!running) return;
   if (!inFlight && Date.now() - lastShot >= (cfg.trigger === 'continu' ? cfg.interval : 300)) {
@@ -207,7 +227,7 @@ async function shoot(force = false, myTurn = false) {
         const a = advise({ ...state, tournament: cfg.tournoi }, profiles, { iters: 1200 });
         const calc = performance.now() - t1, total = performance.now() - t0 + (myTurn && cfg.trigger === 'tour' ? 350 : 0);
         $('advice').innerHTML = adviceHTML(a, { compact: true }) +
-          `<p class="speed ${total > 5000 ? 'slow' : ''}">⚡ conseil en <b>${(total / 1000).toFixed(1)} s</b> (lecture IA ${(ms / 1000).toFixed(1)} s · calcul ${(calc / 1000).toFixed(2)} s)</p>`;
+          `<p class="speed ${total > 5000 ? 'slow' : ''}">⚡ conseil en <b>${(total / 1000).toFixed(1)} s</b> (lecture ${vision.local ? 'ordi' : 'IA'} ${(ms / 1000).toFixed(1)} s · calcul ${(calc / 1000).toFixed(2)} s)</p>`;
         $('advice').hidden = false;
         if (cfg.voice && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(a.label.replace('(call)', '').replace('(parole)', '')), { lang: 'fr-FR' })); }
       }
@@ -223,10 +243,10 @@ async function shoot(force = false, myTurn = false) {
 
 // ---- Mode photo : l'appareil photo natif de l'iPhone (marche même quand la vidéo est bloquée) ----
 let photoVision = null, photoTracker = null;
-$('photoBtn').onclick = () => { saveCfg(); if (!cfg.apiKey) return showErr('Il faut une clé API Anthropic.'); $('photoInput').click(); };
+$('photoBtn').onclick = () => { saveCfg(); { const m = needSetup(); if (m) return showErr(m); } photoVision = null; $('photoInput').click(); };
 $('photoInput').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  photoVision ||= new Vision({ apiKey: cfg.apiKey }); photoTracker ||= new Tracker(profiles, cfg.pseudo);
+  photoVision ||= makeVision(); photoTracker ||= new Tracker(profiles, cfg.pseudo);
   $('photoOut').innerHTML = '👁 Lecture de la photo…';
   try {
     const img = await createImageBitmap(f);
