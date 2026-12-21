@@ -8,12 +8,12 @@ import { adviceHTML, statsTableHTML, cardHTML } from '../ui/render.js';
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
-['apiKey', 'pseudo', 'interval', 'fast', 'voice'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
+['apiKey', 'pseudo', 'interval', 'voice'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
 let vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
 
 function saveCfg() {
-  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', interval: Number($('interval').value), fast: $('fast').checked, voice: $('voice').checked });
+  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', interval: Number($('interval').value), voice: $('voice').checked });
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
@@ -24,7 +24,7 @@ $('start').onclick = async () => {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
   } catch (e) { return alert('Caméra refusée : ' + e.message + '\n(La page doit être ouverte en https.)'); }
   $('video').srcObject = stream; await $('video').play();
-  vision = new Vision({ apiKey: cfg.apiKey, fast: cfg.fast });
+  vision = new Vision({ apiKey: cfg.apiKey });
   tracker = new Tracker(profiles, cfg.pseudo);
   $('setup').hidden = true; $('live').hidden = false; running = true;
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
@@ -36,22 +36,40 @@ $('back').onclick = () => { running = false; stream?.getTracks().forEach((t) => 
 $('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };
 $('resetStats').onclick = () => { if (confirm('Effacer tous les profils ?')) { profiles.reset(); $('statsBox').innerHTML = statsTableHTML([]); } };
 
+// Économies : on vérifie l'écran souvent (gratuit, en local) mais on n'envoie une photo à l'IA
+// que si l'image a changé, ou au plus tard toutes les 20 s.
+let lastThumb = null, lastSent = 0, skipped = 0;
 function loop() {
   if (!running) return;
-  if (!inFlight && Date.now() - lastShot >= cfg.interval) shoot();
+  if (!inFlight && Date.now() - lastShot >= cfg.interval) {
+    lastShot = Date.now();
+    const th = thumb();
+    if (!lastThumb || diff(th, lastThumb) > 6 || Date.now() - lastSent > 20000) { lastThumb = th; shoot(); }
+    else { skipped++; $('status').textContent = `💤 écran inchangé · ${skipped} photos économisées · coût total ≈ ${(vision.spent * 100).toFixed(2).replace('.', ',')} centime(s) $`; }
+  }
   requestAnimationFrame(loop);
 }
 
-function grab() {
-  const v = $('video'), max = 1280, k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
-  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
-  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.75).split(',')[1];
+// Zone utile = le rectangle pointillé affiché à l'écran, converti en pixels de la vidéo
+// (la vidéo est affichée en "cover", donc rognée sur les bords).
+function crop(max) {
+  const v = $('video'), vr = v.getBoundingClientRect(), fr = $('frame').getBoundingClientRect();
+  const k0 = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  const ox = (vr.width - v.videoWidth * k0) / 2, oy = (vr.height - v.videoHeight * k0) / 2;
+  const sx = Math.max(0, (fr.left - vr.left - ox) / k0), sy = Math.max(0, (fr.top - vr.top - oy) / k0);
+  const sw = Math.min(v.videoWidth - sx, fr.width / k0), sh = Math.min(v.videoHeight - sy, fr.height / k0);
+  const k = Math.min(1, max / Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
 }
+function thumb() { const c = crop(48); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const g = []; for (let i = 0; i < d.length; i += 4) g.push((d[i] + d[i + 1] + d[i + 2]) / 3); return g; }
+function diff(a, b) { if (a.length !== b.length) return 999; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+function grab() { return crop(1000).toDataURL('image/jpeg', 0.7).split(',')[1]; }
 
 async function shoot(force = false) {
   if (inFlight) return;
-  inFlight = true; lastShot = Date.now();
+  inFlight = true; lastSent = Date.now();
   const t0 = performance.now(), shotAt = Date.now();
   $('status').textContent = '👁 lecture…';
   try {
@@ -61,7 +79,7 @@ async function shoot(force = false) {
     $('read').innerHTML = r.table_visible
       ? `Lu : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs${r.hero_to_act ? ' | <b>à toi</b>' : ''}`
       : 'Aucune table lisible : cadre mieux l\'écran';
-    $('status').textContent = `✓ ${(ms / 1000).toFixed(1)} s`;
+    $('status').textContent = `✓ ${(ms / 1000).toFixed(1)} s · ${vision.calls} photos · coût total ≈ ${(vision.spent * 100).toFixed(2).replace('.', ',')} centime(s) $`;
     if (state) {
       const key = `${tracker.hand?.key}|${state.street}|${state.currentBet}|${state.pot}`;
       if (force || key !== lastAdviceKey) {

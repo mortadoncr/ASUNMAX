@@ -1,7 +1,11 @@
 // Lecture de l'écran filmé : une photo -> l'état de la table en JSON, via Claude (vision).
 // Le LLM ne fait QUE lire l'image ; la décision est calculée localement par le moteur (advisor.js).
 import Anthropic from '@anthropic-ai/sdk';
-import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
+import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
+
+// Modèle le moins cher (vision incluse) : 0,10 $ / M tokens en entrée, 0,50 $ / M en sortie.
+export const MODEL = 'claude-haiku-5-5';
+const PRICE_IN = 0.10 / 1e6, PRICE_OUT = 0.50 / 1e6;
 
 const num = { type: ['number', 'null'] };
 const SCHEMA = {
@@ -41,31 +45,24 @@ Retranscris uniquement ce qui est visible. Si une valeur est illisible, mets nul
 Les cartes s'écrivent rang + couleur : 2-9, T (10), J, Q, K, A puis s (♠), h (♥), d (♦), c (♣). Le Valet = J, la Dame = Q, le Roi = K.`;
 
 export class Vision {
-  constructor({ apiKey, fast = false }) {
+  constructor({ apiKey }) {
     // Clé API stockée uniquement sur ce téléphone ; les requêtes partent directement vers l'API Anthropic.
     this.client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-    this.fast = fast;
+    this.spent = 0; this.calls = 0; // coût cumulé en dollars
   }
   async read(jpegBase64) {
-    const params = {
-      model: 'claude-opus-5-5',
-      max_tokens: 4000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'low', format: betaJSONSchemaOutputFormat(SCHEMA) },
+    const res = await this.client.messages.parse({
+      model: MODEL,
+      max_tokens: 2000,
+      output_config: { effort: 'low', format: jsonSchemaOutputFormat(SCHEMA) },
       system: SYSTEM,
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegBase64 } },
         { type: 'text', text: 'Lis l\'état de cette table de poker.' },
       ] }],
-    };
-    if (this.fast) params.speed = 'fast';
-    let res;
-    try { res = await this.client.beta.messages.parse(params); }
-    catch (e) {
-      if (this.fast && e instanceof Anthropic.BadRequestError) { this.fast = false; delete params.speed; res = await this.client.beta.messages.parse(params); }
-      else throw e;
-    }
+    });
+    this.calls++;
+    this.spent += res.usage.input_tokens * PRICE_IN + res.usage.output_tokens * PRICE_OUT;
     if (res.stop_reason === 'refusal') throw new Error('Lecture refusée par le modèle');
     if (!res.parsed_output) throw new Error('Réponse illisible');
     return res.parsed_output;

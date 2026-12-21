@@ -11,7 +11,7 @@ Projet de démonstration pour un exposé : un iPhone filme l'écran d'une partie
                                                          profils par pseudo  exploitation des profils
 ```
 
-- **Le LLM ne fait que lire l'image** (≈2 à 4 s). La décision est calculée en local en environ 50 ms : c'est plus rapide, moins cher et explicable.
+- **Le LLM (Claude Haiku 5.5, le modèle le moins cher) ne fait que lire l'image** (≈1 à 3 s). La décision est calculée en local en environ 50 ms : c'est plus rapide, moins cher et explicable.
 - **Profil par pseudo**, enregistré sur le téléphone : VPIP, PFR, agressivité, fréquence d'abandon face à une mise, bluffs montrés au showdown, temps de réflexion moyen.
 - **Détection de « tells » de timing** : l'appli compare le temps qu'un joueur met à miser quand il bluffe et quand il a une grosse main (mains révélées au showdown).
 - **Adaptation à chaque joueur** : on bluffe plus contre ceux qui se couchent souvent, on paye plus large contre les bluffeurs, on ne bluffe jamais une calling station.
@@ -33,7 +33,15 @@ npm test           # simule 1500 mains entre bots (vérifie le moteur)
 
 Le site dans `docs/` est 100 % statique. Pour la caméra, l'iPhone exige du **https** : publie `docs/` avec GitHub Pages (Settings → Pages → branche `main`, dossier `/docs`).
 
-Il faut une **clé API Anthropic** (console.anthropic.com), saisie dans le coach. Elle reste sur le téléphone. Coût : environ 0,5 centime par photo. Mets une limite de dépenses sur la clé.
+Il faut une **clé API Anthropic** (console.anthropic.com), saisie dans le coach. Elle reste sur le téléphone. Mets une limite de dépenses sur la clé.
+
+### Coût (réglé au minimum)
+- Modèle **Claude Haiku 5.5** : environ 0,02 centime par photo, soit environ 1 centime pour 50 photos.
+- **Envoi seulement si l'écran change** : le téléphone compare les images en local, gratuitement, et n'appelle l'IA que si la table a bougé (ou au plus tard toutes les 20 s).
+- **Seule la zone utile est envoyée** (le rectangle pointillé), réduite à 1000 px.
+- **Gratuit** : le mode manuel du coach et le « cerveau de l'IA » de la table n'utilisent pas l'API.
+- **Hébergement gratuit** avec GitHub Pages.
+- Conseil : pose le téléphone sur un support. S'il bouge, l'image change et l'appli envoie plus de photos.
 
 ## Fair-play
 
