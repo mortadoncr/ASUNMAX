@@ -182,13 +182,13 @@ function known(r) {
   const k = r.players.filter((p) => !p.is_hero).map((p) => profiles.known(p.name)).filter(Boolean);
   return k.length ? '<br>🧠 Reconnus : ' + k.map((p) => { const d = profiles.derived(p.name); return `<b>${d.name}</b> (${d.style.label}, ${d.hands} mains)`; }).join(', ') : '';
 }
-function grab() { return crop(1000).toDataURL('image/jpeg', 0.7).split(',')[1]; }
+function grab() { return crop(800).toDataURL('image/jpeg', 0.65).split(',')[1]; } // plus petit = envoyé et lu plus vite
 
 async function shoot(force = false, myTurn = false) {
   if (inFlight) return;
   inFlight = true; lastSent = Date.now();
   const t0 = performance.now(), shotAt = Date.now();
-  $('status').textContent = '👁 lecture…';
+  const tick = setInterval(() => { $('status').textContent = `👁 lecture… ${((performance.now() - t0) / 1000).toFixed(1)} s`; }, 100);
   try {
     const r = await vision.read(grab());
     if (myTurn && r.table_visible) r.hero_to_act = true; // déclenché parce que c'est ton tour
@@ -203,8 +203,11 @@ async function shoot(force = false, myTurn = false) {
       const key = `${tracker.hand?.key}|${state.street}|${state.currentBet}|${state.pot}`;
       if (force || key !== lastAdviceKey) {
         lastAdviceKey = key;
-        const a = advise({ ...state, tournament: cfg.tournoi }, profiles);
-        $('advice').innerHTML = adviceHTML(a, { compact: true });
+        const t1 = performance.now();
+        const a = advise({ ...state, tournament: cfg.tournoi }, profiles, { iters: 1200 });
+        const calc = performance.now() - t1, total = performance.now() - t0 + (myTurn && cfg.trigger === 'tour' ? 350 : 0);
+        $('advice').innerHTML = adviceHTML(a, { compact: true }) +
+          `<p class="speed ${total > 5000 ? 'slow' : ''}">⚡ conseil en <b>${(total / 1000).toFixed(1)} s</b> (lecture IA ${(ms / 1000).toFixed(1)} s · calcul ${(calc / 1000).toFixed(2)} s)</p>`;
         $('advice').hidden = false;
         if (cfg.voice && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(a.label.replace('(call)', '').replace('(parole)', '')), { lang: 'fr-FR' })); }
       }
@@ -215,7 +218,7 @@ async function shoot(force = false, myTurn = false) {
       $('advice').innerHTML = '<div class="adv-action" style="background:#2a3546">⏳ Pas ton tour</div>';
     }
   } catch (e) { $('status').textContent = '⚠ ' + describeError(e); }
-  finally { inFlight = false; }
+  finally { clearInterval(tick); inFlight = false; }
 }
 
 // ---- Mode photo : l'appareil photo natif de l'iPhone (marche même quand la vidéo est bloquée) ----

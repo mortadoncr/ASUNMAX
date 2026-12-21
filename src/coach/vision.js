@@ -7,38 +7,44 @@ import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 export const MODEL = 'claude-haiku-5-5';
 const PRICE_IN = 0.10 / 1e6, PRICE_OUT = 0.50 / 1e6;
 
+// Schéma COMPACT : des clés d'une ou deux lettres = beaucoup moins de texte à générer = réponse plus rapide.
+// (La vitesse dépend surtout du nombre de caractères que le modèle écrit.)
 const num = { type: ['number', 'null'] };
 const SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['table_visible', 'hand_label', 'hero_cards', 'board', 'pot', 'big_blind', 'to_call', 'hero_to_act', 'players'],
+  required: ['v', 'h', 'b', 'pot', 'bb', 'tc', 'me', 'p'],
   properties: {
-    table_visible: { type: 'boolean', description: 'true si une table de poker est lisible sur la photo' },
-    hand_label: { type: ['string', 'null'], description: 'numéro ou identifiant de la main s\'il est affiché (ex: "Main n°12")' },
-    hero_cards: { type: 'array', items: { type: 'string' }, description: 'les 2 cartes face visible du joueur dont c\'est l\'écran, format "Ah", "Td", "7c", "Ks" (T = 10 ; s pique, h cœur, d carreau, c trèfle)' },
-    board: { type: 'array', items: { type: 'string' }, description: 'cartes communes au centre, même format' },
-    pot: { ...num, description: 'montant total du pot affiché' },
-    big_blind: { ...num, description: 'grosse blinde si affichée' },
-    to_call: { ...num, description: 'montant à payer affiché sur le bouton "Suivre/Call", 0 si le bouton propose "Check", null si aucun bouton' },
-    hero_to_act: { type: 'boolean', description: 'true si c\'est au joueur de l\'écran de jouer (boutons d\'action visibles / surlignés)' },
-    players: {
-      type: 'array',
+    v: { type: 'boolean', description: 'une table de poker est lisible' },
+    h: { type: 'array', items: { type: 'string' }, description: 'les 2 cartes face visible du joueur de l\'écran, ex "Ah","Td","7c" (T=10 ; s pique, h cœur, d carreau, c trèfle)' },
+    b: { type: 'array', items: { type: 'string' }, description: 'cartes communes au centre' },
+    pot: { ...num, description: 'pot total affiché' },
+    bb: { ...num, description: 'grosse blinde si affichée' },
+    tc: { ...num, description: 'montant sur le bouton Suivre/Call, 0 si Check, null si pas de bouton' },
+    me: { type: 'boolean', description: 'c\'est au joueur de l\'écran de jouer' },
+    p: {
+      type: 'array', description: 'joueurs à la table',
       items: {
         type: 'object', additionalProperties: false,
-        required: ['name', 'is_hero', 'stack', 'bet', 'status', 'to_act', 'last_action', 'shown_cards'],
+        required: ['n', 'me', 's', 'b', 'st', 't', 'sc'],
         properties: {
-          name: { type: 'string', description: 'pseudo exact affiché' },
-          is_hero: { type: 'boolean' },
-          stack: num,
-          bet: { ...num, description: 'mise posée devant le joueur pendant ce tour d\'enchères (0 si aucune)' },
-          status: { type: 'string', enum: ['active', 'folded', 'allin', 'out'] },
-          to_act: { type: 'boolean', description: 'true si c\'est à ce joueur de parler (surbrillance, minuteur)' },
-          last_action: { type: ['string', 'null'], description: 'dernière action affichée sous le pseudo (fold, check, call, bet, raise, all-in)' },
-          shown_cards: { type: 'array', items: { type: 'string' }, description: 'cartes retournées visibles de ce joueur (showdown), sinon []' },
+          n: { type: 'string', description: 'pseudo exact' },
+          me: { type: 'boolean', description: 'c\'est le joueur de l\'écran' },
+          s: { ...num, description: 'tapis' },
+          b: { ...num, description: 'mise posée devant lui ce tour (0 si aucune)' },
+          st: { type: 'string', enum: ['a', 'f', 'i', 'o'], description: 'a=actif f=couché i=tapis o=éliminé' },
+          t: { type: 'boolean', description: 'c\'est à lui de parler' },
+          sc: { type: 'array', items: { type: 'string' }, description: 'cartes retournées visibles (showdown), sinon []' },
         },
       },
     },
   },
 };
+const ST = { a: 'active', f: 'folded', i: 'allin', o: 'out' };
+// Remet la réponse compacte au format lisible utilisé par le reste de l'appli
+function expand(c) {
+  return { table_visible: c.v, hand_label: null, hero_cards: c.h || [], board: c.b || [], pot: c.pot, big_blind: c.bb, to_call: c.tc, hero_to_act: c.me,
+    players: (c.p || []).map((x) => ({ name: x.n, is_hero: x.me, stack: x.s, bet: x.b, status: ST[x.st] || 'active', to_act: x.t, last_action: null, shown_cards: x.sc || [] })) };
+}
 
 const SYSTEM = `Tu lis des photos d'un écran de poker Texas Hold'em prises avec un téléphone (reflets, angle, flou possibles).
 Retranscris uniquement ce qui est visible. Si une valeur est illisible, mets null (ou [] pour les cartes) plutôt que de deviner.
@@ -53,21 +59,21 @@ export class Vision {
   async read(jpegBase64) {
     const res = await this.client.messages.parse({
       model: MODEL,
-      max_tokens: 1500,
+      max_tokens: 800,
       // Lire une image ne demande pas de réflexion : on la coupe pour répondre plus vite
       thinking: { type: 'disabled' },
       output_config: { effort: 'low', format: jsonSchemaOutputFormat(SCHEMA) },
       system: SYSTEM,
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegBase64 } },
-        { type: 'text', text: 'Lis l\'état de cette table de poker.' },
+        { type: 'text', text: 'Table ?' },
       ] }],
     });
     this.calls++;
     this.spent += res.usage.input_tokens * PRICE_IN + res.usage.output_tokens * PRICE_OUT;
     if (res.stop_reason === 'refusal') throw new Error('Lecture refusée par le modèle');
     if (!res.parsed_output) throw new Error('Réponse illisible');
-    return res.parsed_output;
+    return expand(res.parsed_output);
   }
 }
 
