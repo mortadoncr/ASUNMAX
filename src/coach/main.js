@@ -8,6 +8,7 @@ import { adviceHTML, statsTableHTML, cardHTML } from '../ui/render.js';
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
 navigator.storage?.persist?.().catch(() => {});
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('standaloneWarn').hidden = false;
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
 ['apiKey', 'pseudo', 'interval', 'voice', 'tournoi'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
@@ -30,7 +31,7 @@ $('start').onclick = async () => {
   if (!navigator.mediaDevices?.getUserMedia) return showErr('Caméra indisponible : ouvre la page en https dans Safari.');
   $('start').disabled = true; $('start').textContent = '⏳ Ouverture de la caméra…';
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    stream = await openCamera();
     // Sur iPhone, la vidéo doit être visible AVANT play(), sinon elle ne démarre jamais
     $('setup').hidden = true; $('live').hidden = false;
     const v = $('video'); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.muted = true; v.srcObject = stream;
@@ -40,7 +41,15 @@ $('start').onclick = async () => {
       $('tapPlay').hidden = false;
       await new Promise((res) => { $('tapPlay').onclick = () => { v.play().catch(() => {}); res(); }; });
       $('tapPlay').hidden = true;
-      if (!(await waitFrames(v, 6000))) throw new Error('aucune image reçue de la caméra. ' + diag(stream, v));
+      if (!(await waitFrames(v, 6000))) {
+        // iOS coupe parfois la piste aussitôt : on réessaie une fois avec des réglages minimaux
+        if (stream.getVideoTracks()[0]?.readyState === 'ended') {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+          v.srcObject = stream; v.play().catch(() => {});
+        }
+        if (!(await waitFrames(v, 5000))) throw new Error('aucune image reçue de la caméra. ' + diag(stream, v));
+      }
     }
     vision = new Vision({ apiKey: cfg.apiKey });
     tracker = new Tracker(profiles, cfg.pseudo);
@@ -53,6 +62,16 @@ $('start').onclick = async () => {
     showErr(e.name === 'NotAllowedError' ? 'Caméra refusée. Réglages → Safari → Caméra → Autoriser (ou Réglages → Confidentialité → Caméra), puis réessaie.' : 'Caméra : ' + (e.message || e.name));
   } finally { $('start').disabled = false; $('start').textContent = '🎥 Démarrer la caméra'; }
 };
+async function openCamera() {
+  let st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  await new Promise((r) => setTimeout(r, 300));
+  if (st.getVideoTracks()[0]?.readyState === 'ended') { // piste coupée tout de suite : réessai simple
+    st.getTracks().forEach((t) => t.stop());
+    st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  }
+  return st;
+}
+
 // Attend que la vidéo reçoive vraiment des images
 async function waitFrames(v, ms) {
   const t = Date.now();
@@ -148,6 +167,27 @@ async function shoot(force = false) {
   } catch (e) { $('status').textContent = '⚠ ' + describeError(e); }
   finally { inFlight = false; }
 }
+
+// ---- Mode photo : l'appareil photo natif de l'iPhone (marche même quand la vidéo est bloquée) ----
+let photoVision = null, photoTracker = null;
+$('photoBtn').onclick = () => { saveCfg(); if (!cfg.apiKey) return showErr('Il faut une clé API Anthropic.'); $('photoInput').click(); };
+$('photoInput').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  photoVision ||= new Vision({ apiKey: cfg.apiKey }); photoTracker ||= new Tracker(profiles, cfg.pseudo);
+  $('photoOut').innerHTML = '👁 Lecture de la photo…';
+  try {
+    const img = await createImageBitmap(f);
+    const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const t0 = performance.now();
+    const r = await photoVision.read(c.toDataURL('image/jpeg', 0.75).split(',')[1]);
+    if (!r.table_visible) { $('photoOut').innerHTML = 'Aucune table lisible : reprends la photo plus près et bien en face.'; return; }
+    r.hero_to_act = true; // en mode photo, on photographie quand c'est à nous
+    const state = photoTracker.update(r);
+    const head = `<p class="note">Lu en ${((performance.now() - t0) / 1000).toFixed(1)} s : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs · coût total ≈ ${(photoVision.spent * 100).toFixed(2)} centime(s)</p>`;
+    $('photoOut').innerHTML = head + (state ? adviceHTML(advise({ ...state, tournament: cfg.tournoi }, profiles)) : '<p>Je ne vois pas tes 2 cartes ou aucun adversaire : reprends la photo.</p>');
+  } catch (err) { $('photoOut').innerHTML = '⚠ ' + describeError(err); }
+};
 
 // ---- Mode manuel (sans caméra, sans réseau) ----
 $('manualGo').onclick = () => {

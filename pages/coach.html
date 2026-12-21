@@ -12,6 +12,7 @@
 <div id="setup" class="wrap">
   <h1>📱 Coach caméra</h1>
   <p class="note">Filme l'écran de la partie : l'IA lit les cartes, les pseudos, les mises et le temps de réflexion de chacun, puis te dit quoi jouer et pourquoi.</p>
+  <p id="standaloneWarn" hidden style="background:#3b2a07;border-left:3px solid #f5c542;padding:.5em .7em;border-radius:6px">⚠ Tu as ouvert l'appli depuis l'icône de l'écran d'accueil. Sur certaines versions d'iOS, la caméra vidéo y est bloquée. Si l'écran reste noir, ouvre plutôt l'app <b>Safari</b> et tape l'adresse <b>asunmax.netlify.app/coach.html</b>, ou utilise le 📷 mode photo.</p>
   <div class="box">
     <label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
     <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
@@ -19,6 +20,8 @@
     <label class="inline"><input id="tournoi" type="checkbox"> C'est un tournoi (l'IA évite les tapis trop risqués)</label>
     <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
     <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
+    <p><button id="photoBtn">📷 Mode photo (si la vidéo ne marche pas)</button><input id="photoInput" type="file" accept="image/*" capture="environment" hidden></p>
+    <div id="photoOut"></div>
     <p id="errBox" hidden style="background:#3b1219;border-left:3px solid #e5484d;padding:.5em .7em;border-radius:6px"></p>
     <p class="note">Modèle Claude Haiku 5.5 (le moins cher) : environ 0,02 centime par photo envoyée, soit environ 1 centime pour 50 photos. Une photo n'est envoyée que si l'écran a changé. Le coût réel s'affiche en bas de l'écran. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>
   </div>
