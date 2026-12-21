@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Poker IA · Coach caméra</title><link rel="stylesheet" href="style.css">
+<style>
+#live { position:fixed; inset:0; background:#000; }
+#video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+#hud { position:absolute; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; max-height:70vh; overflow:auto; }
+#advice { background:#0b0f14ee; border-radius:14px; padding:12px; border:1px solid #263040; }
+#bar { position:absolute; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 10px); background:#0b0f14d0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#bar .info { flex:1 1 100%; font-size:.78rem; color:#c4cdd8; } #status { font-weight:700; }
+#frame { position:absolute; inset:18% 6% 22%; border:2px dashed #ffffff55; border-radius:12px; pointer-events:none; }
+</style></head><body>
+<div id="setup" class="wrap">
+  <h1>📱 Coach caméra</h1>
+  <p class="note">Filme l'écran de la partie : l'IA lit les cartes, les pseudos, les mises et le temps de réflexion de chacun, puis te dit quoi jouer et pourquoi.</p>
+  <div class="box">
+    <label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+    <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
+    <label>Fréquence de lecture</label><select id="interval"><option value="1500">Rapide (1,5 s) : timings plus précis, plus cher</option><option value="2500" selected>Normale (2,5 s)</option><option value="4000">Économique (4 s)</option></select>
+    <label class="inline"><input id="fast" type="checkbox"> Mode rapide de l'API (≈2× plus cher)</label>
+    <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
+    <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
+    <p class="note">Coût indicatif : environ 0,5 centime par photo analysée. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>
+  </div>
+  <div class="box"><h2>✍️ Mode manuel (sans caméra ni réseau)</h2>
+    <label>Mes cartes</label><input id="mHero" placeholder="Ah Kd">
+    <label>Board (0, 3, 4 ou 5 cartes)</label><input id="mBoard" placeholder="Kc 7s 2h">
+    <label>Pot total</label><input id="mPot" type="number" value="60">
+    <label>À payer (0 si personne n'a misé)</label><input id="mCall" type="number" value="20">
+    <label>Adversaires encore dans le coup</label><input id="mOpps" type="number" value="1" min="1" max="8">
+    <label>Mon tapis</label><input id="mStack" type="number" value="1000">
+    <p><button id="manualGo">Conseiller</button></p><div id="manualOut"></div>
+  </div>
+  <p><a href="index.html">← Accueil</a></p>
+</div>
+<div id="live" hidden>
+  <video id="video" playsinline muted></video><div id="frame"></div>
+  <div id="hud"><div id="advice" hidden></div></div>
+  <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸 Analyser</button><button id="statsBtn">📊 Profils</button><span id="status"></span><div class="info" id="read">Cadre l'écran de poker dans le rectangle.</div></div>
+</div>
+<dialog id="statsDlg"><div id="statsBox"></div><p><button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
+<script type="module" src="coach.js"></script></body></html>

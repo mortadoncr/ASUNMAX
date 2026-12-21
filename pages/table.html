@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poker IA · Table</title><link rel="stylesheet" href="style.css">
+<style>
+#game { display:grid; grid-template-columns: 1fr 380px; gap:16px; padding:16px; min-height:100vh; }
+@media (max-width:1000px) { #game { grid-template-columns:1fr; } }
+.felt { background:radial-gradient(ellipse at center,#137a4f 0,#0e5a3a 60%,#08321f 100%); border:10px solid #3a2414; border-radius:40px; padding:20px; }
+.top { display:flex; justify-content:space-between; font-size:1.5rem; font-weight:800; } #pot { color:var(--gold); }
+#board { text-align:center; margin:20px 0; }
+#seats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.seat { position:relative; background:#000a; border:3px solid #ffffff22; border-radius:16px; padding:10px; text-align:center; }
+.seat.toact { border-color:var(--gold); box-shadow:0 0 22px #f5c54288; } .seat.folded { opacity:.45; } .seat.hero { background:#062c45cc; }
+.pname { font-size:1.4rem; font-weight:900; } .pname small { display:block; font-size:.7rem; color:var(--mut); font-weight:400; }
+.pstack, .pbet { font-size:1.15rem; font-weight:700; } .pbet { color:var(--gold); } .plast { min-height:1.4em; font-weight:800; text-transform:uppercase; color:#9fe3bf; }
+.dealer { position:absolute; top:6px; right:8px; background:#fff; color:#000; border-radius:50%; width:1.6em; height:1.6em; line-height:1.6em; font-weight:900; }
+.pcards { margin:6px 0; min-height:3.8em; }
+#turnBanner { text-align:center; font-size:2rem; font-weight:900; color:#000; background:var(--gold); border-radius:12px; margin:12px 0 0; padding:.2em; }
+#actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; } #actions button { font-size:1.15rem; } #raiseAmt { width:110px; }
+#result { text-align:center; font-size:1.4rem; font-weight:800; margin-top:12px; background:#000a; border-radius:12px; padding:10px; }
+#log { font-size:.85rem; color:var(--mut); }
+</style></head><body>
+<div id="lobby" class="wrap"><h1>🖥 Table de démo</h1>
+  <div class="box"><label>Ton pseudo</label><input id="name" value="Moi">
+  <label>Adversaires (bots)</label>
+  <label class="inline"><input class="botpick" type="checkbox" value="roc" checked> Rocco : roc serré (réfléchit longtemps avec ses grosses mains)</label>
+  <label class="inline"><input class="botpick" type="checkbox" value="requin" checked> Sharky : requin large-agressif</label>
+  <label class="inline"><input class="botpick" type="checkbox" value="station" checked> Gaston : calling station (paye tout)</label>
+  <label class="inline"><input class="botpick" type="checkbox" value="fou"> Zinzin : maniaque (bluffe vite)</label>
+  <p><button id="go" class="primary">Lancer la partie</button></p></div>
+  <p class="note">Projette cette page et filme-la avec le coach caméra sur l'iPhone. Tu peux aussi afficher directement le « cerveau » de l'IA à droite.</p></div>
+<div id="game" hidden>
+  <div><div class="felt"><div class="top"><span id="handNo"></span><span id="pot"></span></div><div id="board"></div><div id="seats"></div>
+    <div id="turnBanner" hidden>À TOI DE JOUER</div></div>
+    <div id="actions" hidden><button id="foldBtn">Se coucher</button><button id="callBtn">Check</button>
+      <input id="raiseAmt" type="number"><button id="raiseBtn">Relancer à</button>
+      <button data-frac="0.5">½ pot</button><button data-frac="0.75">¾ pot</button><button data-frac="1">Pot</button><button id="allinBtn">Tapis</button></div>
+    <div id="result" hidden></div></div>
+  <aside><label class="inline"><input id="brain" type="checkbox"> Afficher le cerveau de l'IA (sans caméra)</label>
+    <div id="brainBox" class="box" hidden></div><p><button id="statsBtn">📊 Profils des joueurs</button></p><div id="log" class="box"></div></aside>
+</div>
+<dialog id="statsDlg"><div id="statsBox"></div><p><button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
+<script type="module" src="table.js"></script></body></html>
