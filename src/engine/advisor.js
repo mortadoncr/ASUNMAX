@@ -166,7 +166,8 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
   const oppLines = opps.map((o) => {
     const d = o.d;
     const stats = d.hands ? `VPIP ${pct(d.vpip)}, PFR ${pct(d.pfr)}, AF ${d.af == null ? '–' : d.af.toFixed(1)}, se couche face à une mise ${d.foldToBet == null ? '–' : pct(d.foldToBet)}` : 'aucune donnée';
-    return { name: o.name, style: d.style.label, text: `${o.name} (${d.style.label}, ${d.hands} mains) : ${stats}. Il ${o.rangeWhy}. Conseil : ${d.style.hint}.`, tell: o.tellLine };
+    const seen = d.lastSeen && Date.now() - d.lastSeen > 3600e3 ? ` Déjà croisé (dernière partie le ${new Date(d.lastSeen).toLocaleDateString('fr-FR')}).` : '';
+    return { name: o.name, style: d.style.label, text: `${o.name} (${d.style.label}, ${d.hands} mains) : ${stats}.${seen} Il ${o.rangeWhy}. Conseil : ${d.style.hint}.`, tell: o.tellLine };
   });
 
   return {

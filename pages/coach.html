@@ -21,6 +21,7 @@
     <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
     <p class="note">Modèle Claude Haiku 5.5 (le moins cher) : environ 0,02 centime par photo envoyée, soit environ 1 centime pour 50 photos. Une photo n'est envoyée que si l'écran a changé. Le coût réel s'affiche en bas de l'écran. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>
   </div>
+  <div class="box"><h2>🧠 Mémoire des adversaires</h2><p class="note">Chaque adversaire est retenu par son pseudo (même mal lu d'une lettre) : style, bluffs, tells de timing. Quand tu le recroises, l'IA s'en sert directement.<br><b>Important :</b> ajoute la page à l'écran d'accueil (Partager → « Sur l'écran d'accueil »), sinon Safari peut effacer la mémoire après 7 jours sans visite. Pense aussi à faire une sauvegarde (📊 Profils → 💾).</p></div>
   <div class="box"><h2>✍️ Mode manuel (sans caméra ni réseau)</h2>
     <label>Mes cartes</label><input id="mHero" placeholder="Ah Kd">
     <label>Board (0, 3, 4 ou 5 cartes)</label><input id="mBoard" placeholder="Kc 7s 2h">
@@ -37,5 +38,5 @@
   <div id="hud"><div id="advice" hidden></div></div>
   <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸 Analyser</button><button id="statsBtn">📊 Profils</button><span id="status"></span><div class="info" id="read">Cadre l'écran de poker dans le rectangle.</div></div>
 </div>
-<dialog id="statsDlg"><div id="statsBox"></div><p><button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
+<dialog id="statsDlg"><div id="statsBox"></div><p><button id="exportStats">💾 Sauvegarder (fichier)</button> <label class="inline" style="display:inline-flex"><input id="importStats" type="file" accept="application/json,.json" hidden><span style="border:1px solid #263040;border-radius:10px;padding:.6em 1em;background:#2a3546;cursor:pointer">📂 Restaurer</span></label> <button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
 <script type="module" src="coach.js"></script></body></html>

@@ -7,6 +7,7 @@ import { adviceHTML, statsTableHTML, cardHTML } from '../ui/render.js';
 
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
+navigator.storage?.persist?.().catch(() => {});
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
 ['apiKey', 'pseudo', 'interval', 'voice', 'tournoi'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
@@ -34,6 +35,17 @@ $('pause').onclick = () => { running = !running; $('pause').textContent = runnin
 $('now').onclick = () => shoot(true);
 $('back').onclick = () => { running = false; stream?.getTracks().forEach((t) => t.stop()); wakeLock?.release?.(); $('live').hidden = true; $('setup').hidden = false; };
 $('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };
+$('exportStats').onclick = () => {
+  const blob = new Blob([profiles.export()], { type: 'application/json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `poker-ia-profils-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('importStats').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const n = profiles.import(await f.text()); alert(`${n} profils importés`); $('statsBox').innerHTML = statsTableHTML(profiles.all()); }
+  catch { alert('Fichier invalide'); }
+  e.target.value = '';
+};
 $('resetStats').onclick = () => { if (confirm('Effacer tous les profils ?')) { profiles.reset(); $('statsBox').innerHTML = statsTableHTML([]); } };
 
 // Économies : on vérifie l'écran souvent (gratuit, en local) mais on n'envoie une photo à l'IA
@@ -65,6 +77,11 @@ function crop(max) {
 }
 function thumb() { const c = crop(48); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const g = []; for (let i = 0; i < d.length; i += 4) g.push((d[i] + d[i + 1] + d[i + 2]) / 3); return g; }
 function diff(a, b) { if (a.length !== b.length) return 999; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+// Adversaires déjà croisés présents à la table
+function known(r) {
+  const k = r.players.filter((p) => !p.is_hero).map((p) => profiles.known(p.name)).filter(Boolean);
+  return k.length ? '<br>🧠 Reconnus : ' + k.map((p) => { const d = profiles.derived(p.name); return `<b>${d.name}</b> (${d.style.label}, ${d.hands} mains)`; }).join(', ') : '';
+}
 function grab() { return crop(1000).toDataURL('image/jpeg', 0.7).split(',')[1]; }
 
 async function shoot(force = false) {
@@ -77,7 +94,7 @@ async function shoot(force = false) {
     const ms = Math.round(performance.now() - t0);
     const state = tracker.update(r, shotAt);
     $('read').innerHTML = r.table_visible
-      ? `Lu : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs${r.hero_to_act ? ' | <b>à toi</b>' : ''}`
+      ? `Lu : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs${r.hero_to_act ? ' | <b>à toi</b>' : ''}` + known(r)
       : 'Aucune table lisible : cadre mieux l\'écran';
     $('status').textContent = `✓ ${(ms / 1000).toFixed(1)} s · ${vision.calls} photos · coût total ≈ ${(vision.spent * 100).toFixed(2).replace('.', ',')} centime(s) $`;
     if (state) {

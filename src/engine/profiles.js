@@ -1,7 +1,15 @@
 // Profils par pseudo : statistiques de jeu + "tells" de timing. Persistés (localStorage).
 import { strengthVsRandom } from './montecarlo.js';
-const blank = (name) => ({ name, hands: 0, vpip: 0, pfr: 0, postAgg: 0, postCall: 0, postCheck: 0, facedBet: 0, foldVsBet: 0,
+const blank = (name) => ({ name, lastSeen: 0, hands: 0, vpip: 0, pfr: 0, postAgg: 0, postCall: 0, postCheck: 0, facedBet: 0, foldVsBet: 0,
   sawFlop: 0, wtsd: 0, wsd: 0, shownAgg: 0, shownBluff: 0, strongTimes: [], weakTimes: [], times: {}, net: 0 });
+// Pseudo normalisé : minuscules, sans accents, espaces ni ponctuation (la caméra lit parfois mal ces détails)
+export const norm = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const rate = (a, b, prior, w) => (a + prior * w) / (b + w);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -13,13 +21,37 @@ export class Profiles {
   }
   save() { try { globalThis.localStorage?.setItem(this.key, JSON.stringify(this.data)); } catch {} }
   reset() { this.data = {}; this.save(); }
-  get(name) { const k = name.toLowerCase(); return (this.data[k] ||= blank(name)); }
+  // Retrouve un adversaire déjà croisé même si le pseudo est lu avec une petite erreur (1 caractère).
+  resolve(name) {
+    const k = norm(name) || String(name).toLowerCase();
+    if (this.data[k]) return k;
+    // (jamais entre « Tom1 » et « Tom2 » : des chiffres différents = des joueurs différents)
+    if (k.length >= 5) for (const other of Object.keys(this.data)) if (other.replace(/\D/g, '') === k.replace(/\D/g, '') && Math.abs(other.length - k.length) <= 1 && lev(other, k) <= 1) return other;
+    return k;
+  }
+  get(name) { const k = this.resolve(name); return (this.data[k] ||= blank(name)); }
+  known(name) { const k = this.resolve(name); return this.data[k] && this.data[k].hands > 0 ? this.data[k] : null; }
+  // Sauvegarde / restauration (fichier JSON) : fusionne en additionnant les compteurs
+  export() { return JSON.stringify({ app: 'poker-ia', version: 1, exportedAt: new Date().toISOString(), profiles: this.data }, null, 1); }
+  import(json) {
+    const inc = JSON.parse(json).profiles || {}; let n = 0;
+    for (const p of Object.values(inc)) {
+      const cur = this.get(p.name); n++;
+      for (const [f, v] of Object.entries(p)) {
+        if (typeof v === 'number' && f !== 'lastSeen') cur[f] = (cur[f] || 0) + v;
+        else if (Array.isArray(v)) cur[f] = [...(cur[f] || []), ...v].slice(-30);
+        else if (f === 'times') for (const [a, t] of Object.entries(v)) { const c = (cur.times[a] ||= { n: 0, sum: 0 }); c.n += t.n; c.sum += t.sum; }
+      }
+      cur.lastSeen = Math.max(cur.lastSeen || 0, p.lastSeen || 0);
+    }
+    this.save(); return n;
+  }
 
   // summary: { players:[{name, delta}], actions:[{name, street, action, toCall, timeMs}], sawFlop:[name],
   //            showdown:[{name, cards}], board:[card], winners:[name] }
   recordHand(s) {
     for (const pl of s.players) {
-      const p = this.get(pl.name); p.hands++; p.net += pl.delta || 0;
+      const p = this.get(pl.name); p.hands++; p.net += pl.delta || 0; p.lastSeen = Date.now();
       const acts = s.actions.filter((a) => a.name === pl.name);
       const pre = acts.filter((a) => a.street === 'preflop');
       if (pre.some((a) => a.action === 'raise' || a.action === 'call')) p.vpip++;
@@ -63,7 +95,7 @@ export class Profiles {
       foldToBet: p.facedBet ? p.foldVsBet / p.facedBet : null,
       wtsd: p.sawFlop ? p.wtsd / p.sawFlop : null,
       bluffRate: p.shownAgg ? p.shownBluff / p.shownAgg : null,
-      avgTime: allT.n ? allT.sum / allT.n : null, strongAvg, weakAvg, tell, net: p.net,
+      avgTime: allT.n ? allT.sum / allT.n : null, lastSeen: p.lastSeen || 0, strongAvg, weakAvg, tell, net: p.net,
       // estimations lissées (priors) pour les petites tailles d'échantillon
       vpipEst: clamp(rate(p.vpip, h, 0.3, 8), 0.05, 1), pfrEst: clamp(rate(p.pfr, h, 0.15, 8), 0.03, 0.6),
       foldEst: rate(p.foldVsBet, p.facedBet, 0.45, 5), bluffEst: rate(p.shownBluff, p.shownAgg, 0.3, 4),
