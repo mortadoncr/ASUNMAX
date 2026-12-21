@@ -6,7 +6,10 @@
 #hud { position:absolute; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; max-height:70vh; overflow:auto; }
 #advice { background:#0b0f14ee; border-radius:14px; padding:12px; border:1px solid #263040; }
 #bar { position:absolute; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 10px); background:#0b0f14d0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-#bar .info { flex:1 1 100%; font-size:.78rem; color:#c4cdd8; } #status { font-weight:700; }
+#bar .info { flex:1 1 100%; font-size:.78rem; color:#c4cdd8; } #status { font-weight:700; font-size:.85rem; cursor:pointer; }
+.calib { background:#0b0f14ee; border:2px solid #f5c542; border-radius:14px; padding:12px; margin-bottom:8px; }
+#advice .adv-action { font-size:2rem; }
+.adv-more summary { color:#8e9bae; font-size:.85rem; }
 #frame { position:absolute; left:6%; right:6%; top:18%; bottom:22%; border:2px dashed #ffffff55; border-radius:12px; pointer-events:none; }
 </style></head><body>
 <div id="setup" class="wrap">
@@ -16,7 +19,11 @@
   <div class="box">
     <label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
     <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
-    <label>Vérification de l'écran</label><select id="interval"><option value="700" selected>Toutes les 0,7 s (envoi seulement si l'écran change)</option><option value="1500">Toutes les 1,5 s</option><option value="3000">Toutes les 3 s (le moins cher)</option></select>
+    <label>Quand prendre une photo ?</label><select id="trigger">
+      <option value="tour" selected>📍 Seulement quand c'est mon tour (le moins cher, 1 photo par tour)</option>
+      <option value="manuel">👆 Quand je touche l'écran</option>
+      <option value="continu">🔁 En continu (mesure le temps de réflexion des autres, plus cher)</option></select>
+    <label>Mode continu : vérifier l'écran</label><select id="interval"><option value="700" selected>Toutes les 0,7 s (envoi seulement si l'écran change)</option><option value="1500">Toutes les 1,5 s</option><option value="3000">Toutes les 3 s (le moins cher)</option></select>
     <label class="inline"><input id="tournoi" type="checkbox"> C'est un tournoi (l'IA évite les tapis trop risqués)</label>
     <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
     <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
@@ -40,8 +47,8 @@
 <div id="live" hidden>
   <video id="video" playsinline muted autoplay></video><div id="frame"></div>
   <button id="tapPlay" hidden style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);font-size:1.3rem;padding:1em 1.4em;background:#30a46c;color:#fff;border:0;border-radius:14px;z-index:5">▶ Toucher pour lancer la vidéo</button>
-  <div id="hud"><div id="advice" hidden></div></div>
-  <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸 Analyser</button><button id="statsBtn">📊 Profils</button><span id="status"></span><div class="info" id="read">Cadre l'écran de poker dans le rectangle.</div></div>
+  <div id="hud"><div id="calib" hidden class="calib">📍 <b>Réglage (une seule fois)</b> : attends que ce soit ton tour, puis <b>touche sur l'image la zone qui s'allume</b> (par ex. tes boutons d'action ou « À toi de jouer »). Ensuite l'appli prendra une photo à chaque fois que cette zone se rallume.</div><div id="advice" hidden></div></div>
+  <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸</button><button id="statsBtn">📊</button><span id="status"></span><button id="recalib">📍</button><div class="info" id="read" hidden></div></div>
 </div>
 <dialog id="statsDlg"><div id="statsBox"></div><p><button id="exportStats">💾 Sauvegarder (fichier)</button> <label class="inline" style="display:inline-flex"><input id="importStats" type="file" accept="application/json,.json" hidden><span style="border:1px solid #263040;border-radius:10px;padding:.6em 1em;background:#2a3546;cursor:pointer">📂 Restaurer</span></label> <button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
 <script type="module" src="coach.js"></script></body></html>

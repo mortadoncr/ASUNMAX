@@ -50,17 +50,23 @@ export class Tracker {
       Object.assign(prev, { bet, status: p.status, stack: p.stack });
       if (p.shown_cards?.length === 2) h.showdown[p.name] = cards(p.shown_cards);
     }
-    if (!hero || !r.hero_to_act) return null;
+    // Si rien ne peut être conseillé, on garde la raison pour l'afficher (au lieu de rester muet)
+    this.lastReason = null;
+    const why = (m) => { this.lastReason = m; return null; };
+    if (!r.hero_to_act) return why('ce n\'est pas ton tour');
     const heroCards = cards(r.hero_cards);
-    if (heroCards.length !== 2) return null;
+    if (heroCards.length !== 2) return why('je ne vois pas tes 2 cartes : rapproche-toi ou évite les reflets');
+    const heroP = hero || r.players.find((p) => p.to_act) || null; // pseudo non reconnu : le joueur qui doit parler, c'est toi
+    const bb = r.big_blind || 10;
     const bets = r.players.map((p) => p.bet || 0);
-    const currentBet = r.to_call != null ? (hero.bet || 0) + r.to_call : Math.max(0, ...bets);
+    const heroBet = heroP?.bet || 0;
+    const currentBet = r.to_call != null ? heroBet + r.to_call : Math.max(0, ...bets);
     let pot = r.pot || 0; const sum = bets.reduce((a, b) => a + b, 0); if (pot < sum) pot += sum;
-    const opponents = r.players.filter((p) => !p.is_hero && (p.status === 'active' || p.status === 'allin'))
-      .map((p) => ({ name: p.name, stack: p.stack || 0, roundBet: p.bet || 0, actions: h.actions.filter((a) => a.name === p.name) }));
-    if (!opponents.length) return null;
-    return { street, board, pot, currentBet, bb: r.big_blind || 10,
-      hero: { name: heroName, cards: heroCards, stack: hero.stack || 0, roundBet: hero.bet || 0 }, opponents };
+    const opponents = r.players.filter((p) => p !== heroP && !p.is_hero && (p.status === 'active' || p.status === 'allin'))
+      .map((p) => ({ name: p.name, stack: p.stack ?? 100 * bb, roundBet: p.bet || 0, actions: h.actions.filter((a) => a.name === p.name) }));
+    if (!opponents.length) return why('je ne vois aucun adversaire encore dans le coup');
+    return { street, board, pot, currentBet, bb,
+      hero: { name: heroP?.name || heroName, cards: heroCards, stack: heroP?.stack ?? 100 * bb, roundBet: heroBet }, opponents };
   }
 
   finish() {

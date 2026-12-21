@@ -10,12 +10,12 @@ const profiles = new Profiles('poker-ia-coach');
 navigator.storage?.persist?.().catch(() => {});
 if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('standaloneWarn').hidden = false;
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
-['apiKey', 'pseudo', 'interval', 'voice', 'tournoi'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
+['apiKey', 'pseudo', 'interval', 'voice', 'tournoi', 'trigger'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
 let vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
 
 function saveCfg() {
-  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
+  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', trigger: $('trigger').value, interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
@@ -53,7 +53,7 @@ $('start').onclick = async () => {
     }
     vision = new Vision({ apiKey: cfg.apiKey });
     tracker = new Tracker(profiles, cfg.pseudo);
-    running = true; $('status').textContent = '🎥 caméra OK';
+    running = true; setupTrigger();
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
     loop();
   } catch (e) {
@@ -87,8 +87,9 @@ function diag(stream, v) {
 }
 
 $('pause').onclick = () => { running = !running; $('pause').textContent = running ? '⏸' : '▶'; if (running) loop(); };
-$('now').onclick = () => shoot(true);
+$('now').onclick = () => shoot(true, true);
 $('back').onclick = () => { running = false; stream?.getTracks().forEach((t) => t.stop()); wakeLock?.release?.(); $('live').hidden = true; $('setup').hidden = false; };
+$('status').onclick = () => { $('read').hidden = !$('read').hidden; };
 $('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };
 $('exportStats').onclick = () => {
   const blob = new Blob([profiles.export()], { type: 'application/json' });
@@ -103,19 +104,54 @@ $('importStats').onchange = async (e) => {
 };
 $('resetStats').onclick = () => { if (confirm('Effacer tous les profils ?')) { profiles.reset(); $('statsBox').innerHTML = statsTableHTML([]); } };
 
-// Économies : on vérifie l'écran souvent (gratuit, en local) mais on n'envoie une photo à l'IA
-// que si l'image a changé, ou au plus tard toutes les 20 s.
-let lastThumb = null, lastSent = 0, skipped = 0;
+// Déclenchement des photos (c'est là que se joue le coût) :
+//  - 'tour'    : on surveille en local la zone qui s'allume quand c'est à toi, 1 photo par tour (le moins cher)
+//  - 'manuel'  : 1 photo quand tu touches l'écran
+//  - 'continu' : photo dès que l'écran change (mesure les temps de réflexion, plus cher)
+let lastThumb = null, lastSent = 0, skipped = 0, turnRef = null, turnFired = false, offSince = 0, calibrating = false;
+function costTxt() { return `${vision.calls} photo${vision.calls > 1 ? 's' : ''} · ${(vision.spent * 100).toFixed(2).replace('.', ',')} c$`; }
 function loop() {
   if (!running) return;
-  if (!inFlight && Date.now() - lastShot >= cfg.interval) {
+  if (!inFlight && Date.now() - lastShot >= (cfg.trigger === 'continu' ? cfg.interval : 300)) {
     lastShot = Date.now();
-    const th = thumb();
-    if (!lastThumb || diff(th, lastThumb) > 6 || Date.now() - lastSent > 20000) { lastThumb = th; shoot(); }
-    else { skipped++; $('status').textContent = `💤 écran inchangé · ${skipped} photos économisées · coût total ≈ ${(vision.spent * 100).toFixed(2).replace('.', ',')} centime(s) $`; }
+    if (cfg.trigger === 'continu') {
+      const th = thumb();
+      if (!lastThumb || diff(th, lastThumb) > 6 || Date.now() - lastSent > 20000) { lastThumb = th; shoot(); }
+      else { skipped++; $('status').textContent = `💤 ${costTxt()}`; }
+    } else if (cfg.trigger === 'tour' && turnRef) {
+      const on = diff(patch(turnRef.x, turnRef.y), turnRef.sample) < 22;
+      if (on && !turnFired) { turnFired = true; setTimeout(() => shoot(true, true), 350); } // petit délai : l'écran finit de s'afficher
+      if (!on) { if (!offSince) offSince = Date.now(); if (Date.now() - offSince > 800) turnFired = false; } else offSince = 0;
+      if (!inFlight && !on) $('status').textContent = `👀 j'attends ton tour · ${costTxt()}`;
+    }
   }
   requestAnimationFrame(loop);
 }
+
+// Convertit un point touché à l'écran en pixels de la vidéo
+function toVideo(cx, cy) {
+  const v = $('video'), vr = v.getBoundingClientRect(), k0 = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  return { x: (cx - vr.left - (vr.width - v.videoWidth * k0) / 2) / k0, y: (cy - vr.top - (vr.height - v.videoHeight * k0) / 2) / k0 };
+}
+// Petit échantillon de couleurs autour d'un point (pour reconnaître « c'est mon tour »)
+function patch(x, y) {
+  const v = $('video'), r = Math.max(12, v.videoWidth * 0.03), c = document.createElement('canvas'); c.width = c.height = 8;
+  c.getContext('2d').drawImage(v, x - r, y - r, 2 * r, 2 * r, 0, 0, 8, 8);
+  const d = c.getContext('2d').getImageData(0, 0, 8, 8).data, out = []; for (let i = 0; i < d.length; i += 4) out.push(d[i], d[i + 1], d[i + 2]); return out;
+}
+function setupTrigger() {
+  $('calib').hidden = !(cfg.trigger === 'tour' && !turnRef);
+  $('status').textContent = cfg.trigger === 'manuel' ? '👆 touche l\'écran quand c\'est ton tour' : cfg.trigger === 'tour' ? (turnRef ? '👀 j\'attends ton tour' : '') : '';
+}
+$('live').addEventListener('click', (e) => {
+  if (e.target.closest('#bar, #advice, button, details')) return;
+  if (cfg.trigger === 'tour' && (!turnRef || calibrating)) {
+    const p = toVideo(e.clientX, e.clientY);
+    turnRef = { ...p, sample: patch(p.x, p.y) }; turnFired = true; calibrating = false;
+    $('calib').hidden = true; shoot(true, true); // c'est ton tour en ce moment : on analyse tout de suite
+  } else if (cfg.trigger === 'manuel') shoot(true, true);
+});
+$('recalib').onclick = () => { calibrating = true; turnRef = null; $('calib').hidden = false; };
 
 // Zone utile = le rectangle pointillé affiché à l'écran, converti en pixels de la vidéo
 // (la vidéo est affichée en "cover", donc rognée sur les bords).
@@ -139,28 +175,32 @@ function known(r) {
 }
 function grab() { return crop(1000).toDataURL('image/jpeg', 0.7).split(',')[1]; }
 
-async function shoot(force = false) {
+async function shoot(force = false, myTurn = false) {
   if (inFlight) return;
   inFlight = true; lastSent = Date.now();
   const t0 = performance.now(), shotAt = Date.now();
   $('status').textContent = '👁 lecture…';
   try {
     const r = await vision.read(grab());
+    if (myTurn && r.table_visible) r.hero_to_act = true; // déclenché parce que c'est ton tour
     const ms = Math.round(performance.now() - t0);
     const state = tracker.update(r, shotAt);
     $('read').innerHTML = r.table_visible
       ? `Lu : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs${r.hero_to_act ? ' | <b>à toi</b>' : ''}` + known(r)
       : 'Aucune table lisible : cadre mieux l\'écran';
-    $('status').textContent = `✓ ${(ms / 1000).toFixed(1)} s · ${vision.calls} photos · coût total ≈ ${(vision.spent * 100).toFixed(2).replace('.', ',')} centime(s) $`;
+    $('status').textContent = `✓ ${(ms / 1000).toFixed(1)} s · ${costTxt()}`;
     if (state) {
       const key = `${tracker.hand?.key}|${state.street}|${state.currentBet}|${state.pot}`;
       if (force || key !== lastAdviceKey) {
         lastAdviceKey = key;
         const a = advise({ ...state, tournament: cfg.tournoi }, profiles);
-        $('advice').innerHTML = adviceHTML(a);
+        $('advice').innerHTML = adviceHTML(a, { compact: true });
         $('advice').hidden = false;
         if (cfg.voice && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(a.label.replace('(call)', '').replace('(parole)', '')), { lang: 'fr-FR' })); }
       }
+    } else if (myTurn || force) {
+      $('advice').innerHTML = `<div class="adv-action" style="background:#8e9bae">❓ Pas de conseil</div><p class="adv-why">${!r.table_visible ? 'Je ne vois pas de table : cadre mieux l\'écran.' : 'Raison : ' + (tracker.lastReason || 'lecture incomplète') + '.'}</p>`;
+      $('advice').hidden = false;
     } else if (r.table_visible && !r.hero_to_act) {
       $('advice').hidden = true;
     }

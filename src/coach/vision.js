@@ -53,7 +53,9 @@ export class Vision {
   async read(jpegBase64) {
     const res = await this.client.messages.parse({
       model: MODEL,
-      max_tokens: 2000,
+      max_tokens: 1500,
+      // Lire une image ne demande pas de réflexion : on la coupe pour répondre plus vite
+      thinking: { type: 'disabled' },
       output_config: { effort: 'low', format: jsonSchemaOutputFormat(SCHEMA) },
       system: SYSTEM,
       messages: [{ role: 'user', content: [

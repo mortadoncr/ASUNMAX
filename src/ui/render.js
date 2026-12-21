@@ -7,7 +7,14 @@ export function cardHTML(c, big = false) {
   return `<span class="card ${s === 'h' || s === 'd' ? 'red' : ''}${big ? ' big' : ''}">${r}<i>${SUIT_SYM[s]}</i></span>`;
 }
 const COLOR = { fold: '#e5484d', check: '#8e9bae', call: '#3e9bff', bet: '#30a46c', raise: '#30a46c', allin: '#f5a524' };
-export function adviceHTML(a, { showLesson = true } = {}) {
+export function adviceHTML(a, { showLesson = true, compact = false } = {}) {
+  if (compact) return `
+  <div class="adv-action" style="background:${COLOR[a.action]}">${esc(a.label)}</div>
+  <p class="adv-why">${esc(a.why)}</p>
+  ${a.opponents.map((o) => (o.tell ? `<p class="adv-tell">${esc(o.tell)}</p>` : '')).join('')}
+  <details class="adv-more"><summary>Détails : ${esc(a.handName)} · equity ${Math.round(a.equity * 100)} %</summary>
+    <p class="adv-lesson">📚 ${esc(a.lesson)}</p><p class="adv-timing">⏱ ${esc(a.timing)}</p>
+    ${a.opponents.map((o) => `<p class="adv-opps">${esc(o.text)}</p>`).join('')}</details>`;
   return `
   <div class="adv-action" style="background:${COLOR[a.action]}">${esc(a.label)}</div>
   <div class="adv-hand">${esc(a.handName)}</div>
