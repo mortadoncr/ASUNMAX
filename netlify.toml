@@ -1,0 +1,4 @@
+# Réglages Netlify : le site est déjà construit dans docs/, rien à compiler.
+[build]
+  publish = "docs"
+  command = ""
