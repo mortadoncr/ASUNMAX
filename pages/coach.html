@@ -19,6 +19,7 @@
     <label class="inline"><input id="tournoi" type="checkbox"> C'est un tournoi (l'IA évite les tapis trop risqués)</label>
     <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
     <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
+    <p id="errBox" hidden style="background:#3b1219;border-left:3px solid #e5484d;padding:.5em .7em;border-radius:6px"></p>
     <p class="note">Modèle Claude Haiku 5.5 (le moins cher) : environ 0,02 centime par photo envoyée, soit environ 1 centime pour 50 photos. Une photo n'est envoyée que si l'écran a changé. Le coût réel s'affiche en bas de l'écran. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>
   </div>
   <div class="box"><h2>🧠 Mémoire des adversaires</h2><p class="note">Chaque adversaire est retenu par son pseudo (même mal lu d'une lettre) : style, bluffs, tells de timing. Quand tu le recroises, l'IA s'en sert directement.<br><b>Important :</b> ajoute la page à l'écran d'accueil (Partager → « Sur l'écran d'accueil »), sinon Safari peut effacer la mémoire après 7 jours sans visite. Pense aussi à faire une sauvegarde (📊 Profils → 💾).</p></div>
@@ -34,7 +35,7 @@
   <p><a href="index.html">← Accueil</a></p>
 </div>
 <div id="live" hidden>
-  <video id="video" playsinline muted></video><div id="frame"></div>
+  <video id="video" playsinline muted autoplay></video><div id="frame"></div>
   <div id="hud"><div id="advice" hidden></div></div>
   <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸 Analyser</button><button id="statsBtn">📊 Profils</button><span id="status"></span><div class="info" id="read">Cadre l'écran de poker dans le rectangle.</div></div>
 </div>

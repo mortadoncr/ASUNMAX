@@ -18,18 +18,34 @@ function saveCfg() {
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
+// Affiche toute erreur à l'écran (sinon, sur iPhone, un bouton « ne fait rien » sans explication)
+const showErr = (msg) => { const b = $('errBox'); b.textContent = '⚠ ' + msg; b.hidden = false; if (!$('live').hidden) $('status').textContent = '⚠ ' + msg; };
+window.addEventListener('error', (e) => showErr(e.message));
+window.addEventListener('unhandledrejection', (e) => showErr(e.reason?.message || String(e.reason)));
+
 $('start').onclick = async () => {
+  $('errBox').hidden = true;
   saveCfg();
-  if (!cfg.apiKey) return alert('Il faut une clé API Anthropic (console.anthropic.com).');
+  if (!cfg.apiKey) return showErr('Il faut une clé API Anthropic (console.anthropic.com).');
+  if (!navigator.mediaDevices?.getUserMedia) return showErr('Caméra indisponible : ouvre la page en https dans Safari.');
+  $('start').disabled = true; $('start').textContent = '⏳ Ouverture de la caméra…';
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-  } catch (e) { return alert('Caméra refusée : ' + e.message + '\n(La page doit être ouverte en https.)'); }
-  $('video').srcObject = stream; await $('video').play();
-  vision = new Vision({ apiKey: cfg.apiKey });
-  tracker = new Tracker(profiles, cfg.pseudo);
-  $('setup').hidden = true; $('live').hidden = false; running = true;
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
-  loop();
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    // Sur iPhone, la vidéo doit être visible AVANT play(), sinon elle ne démarre jamais
+    $('setup').hidden = true; $('live').hidden = false;
+    const v = $('video'); v.setAttribute('playsinline', ''); v.muted = true; v.srcObject = stream;
+    await Promise.race([v.play(), new Promise((_, rej) => setTimeout(() => rej(new Error('la vidéo ne démarre pas')), 6000))]);
+    if (!v.videoWidth) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
+    vision = new Vision({ apiKey: cfg.apiKey });
+    tracker = new Tracker(profiles, cfg.pseudo);
+    running = true; $('status').textContent = '🎥 caméra OK';
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+    loop();
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop());
+    $('live').hidden = true; $('setup').hidden = false;
+    showErr(e.name === 'NotAllowedError' ? 'Caméra refusée. Réglages → Safari → Caméra → Autoriser (ou Réglages → Confidentialité → Caméra), puis réessaie.' : 'Caméra : ' + (e.message || e.name));
+  } finally { $('start').disabled = false; $('start').textContent = '🎥 Démarrer la caméra'; }
 };
 $('pause').onclick = () => { running = !running; $('pause').textContent = running ? '⏸' : '▶'; if (running) loop(); };
 $('now').onclick = () => shoot(true);
