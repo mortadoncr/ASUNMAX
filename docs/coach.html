@@ -1,16 +1,22 @@
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Poker IA"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><title>Poker IA · Coach caméra</title><link rel="stylesheet" href="style.css">
 <style>
-#live { position:fixed; inset:0; background:#000; }
-#video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-#hud { position:absolute; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; max-height:70vh; overflow:auto; }
-#advice { background:#0b0f14ee; border-radius:14px; padding:12px; border:1px solid #263040; }
-#bar { position:absolute; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 10px); background:#0b0f14d0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-#bar .info { flex:1 1 100%; font-size:.78rem; color:#c4cdd8; } #status { font-weight:700; font-size:.85rem; cursor:pointer; }
-.calib { background:#0b0f14ee; border:2px solid #f5c542; border-radius:14px; padding:12px; margin-bottom:8px; }
-#advice .adv-action { font-size:2rem; }
+#live[hidden] { display:none !important; }
+#live { position:fixed; inset:0; background:#0b0f14; display:grid; grid-template-columns:1fr 1fr; }
+@media (orientation: portrait) { #live { grid-template-columns:1fr; grid-template-rows:42% 58%; } }
+#vidPane { position:relative; background:#000; overflow:hidden; }
+#video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+#frame { position:absolute; inset:3%; border:2px dashed #ffffff66; border-radius:10px; pointer-events:none; }
+#tapPlay { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:1.2rem; padding:1em 1.4em; background:#30a46c; color:#fff; border:0; border-radius:14px; z-index:5; }
+#panel { display:flex; flex-direction:column; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 8px) 10px; overflow:auto; }
+#handBox { text-align:center; } #handBox .lbl { color:#8e9bae; font-size:.8rem; } #handBox .card.big { font-size:1.6rem; }
+#boardLine { margin-top:4px; } #boardLine .card { font-size:.95rem; }
+#advice .adv-action { font-size:1.9rem; } #advice .adv-why { font-size:.95rem; margin:.4em 0; }
+#bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:auto; } #bar button { padding:.45em .7em; }
+#status { font-weight:700; font-size:.8rem; cursor:pointer; flex:1; } .info { font-size:.75rem; color:#c4cdd8; }
+@media (orientation: landscape) and (max-height: 500px) { #handBox .card.big { font-size:1.05rem; } #advice .adv-action { font-size:1.4rem; padding:.2em; } #advice .adv-why { font-size:.85rem; } #panel { gap:5px; } }
+.calib { background:#1d1606; border:2px solid #f5c542; border-radius:12px; padding:10px; font-size:.9rem; }
 .adv-more summary { color:#8e9bae; font-size:.85rem; }
-#frame { position:absolute; left:6%; right:6%; top:18%; bottom:22%; border:2px dashed #ffffff55; border-radius:12px; pointer-events:none; }
 </style></head><body>
 <div id="setup" class="wrap">
   <h1>📱 Coach caméra</h1>
@@ -45,10 +51,17 @@
   <p><a href="index.html">← Accueil</a></p>
 </div>
 <div id="live" hidden>
-  <video id="video" playsinline muted autoplay></video><div id="frame"></div>
-  <button id="tapPlay" hidden style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);font-size:1.3rem;padding:1em 1.4em;background:#30a46c;color:#fff;border:0;border-radius:14px;z-index:5">▶ Toucher pour lancer la vidéo</button>
-  <div id="hud"><div id="calib" hidden class="calib">📍 <b>Réglage (une seule fois)</b> : attends que ce soit ton tour, puis <b>touche sur l'image la zone qui s'allume</b> (par ex. tes boutons d'action ou « À toi de jouer »). Ensuite l'appli prendra une photo à chaque fois que cette zone se rallume.</div><div id="advice" hidden></div></div>
-  <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸</button><button id="statsBtn">📊</button><span id="status"></span><button id="recalib">📍</button><div class="info" id="read" hidden></div></div>
+  <div id="vidPane">
+    <video id="video" playsinline muted autoplay></video><div id="frame"></div>
+    <button id="tapPlay" hidden>▶ Toucher pour lancer la vidéo</button>
+  </div>
+  <div id="panel">
+    <div id="calib" hidden class="calib">📍 <b>Réglage (une seule fois)</b> : quand c'est ton tour, <b>touche sur l'image à gauche la zone qui s'allume</b> (tes boutons d'action ou « À toi de jouer »). Ensuite, une photo est prise à chaque fois que cette zone se rallume.</div>
+    <div id="handBox"><div class="lbl">Ta main</div><div id="myCards"><span class="card back big"></span><span class="card back big"></span></div><div id="boardLine"></div></div>
+    <div id="advice"><div class="adv-action" style="background:#2a3546">En attente…</div></div>
+    <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸</button><button id="recalib">📍</button><button id="statsBtn">📊</button><span id="status"></span></div>
+    <div class="info" id="read" hidden></div>
+  </div>
 </div>
 <dialog id="statsDlg"><div id="statsBox"></div><p><button id="exportStats">💾 Sauvegarder (fichier)</button> <label class="inline" style="display:inline-flex"><input id="importStats" type="file" accept="application/json,.json" hidden><span style="border:1px solid #263040;border-radius:10px;padding:.6em 1em;background:#2a3546;cursor:pointer">📂 Restaurer</span></label> <button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
 <script type="module" src="coach.js"></script></body></html>

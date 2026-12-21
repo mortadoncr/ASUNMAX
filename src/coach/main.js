@@ -130,7 +130,7 @@ function loop() {
 
 // Convertit un point touché à l'écran en pixels de la vidéo
 function toVideo(cx, cy) {
-  const v = $('video'), vr = v.getBoundingClientRect(), k0 = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  const v = $('video'), vr = v.getBoundingClientRect(), k0 = fitK(v, vr);
   return { x: (cx - vr.left - (vr.width - v.videoWidth * k0) / 2) / k0, y: (cy - vr.top - (vr.height - v.videoHeight * k0) / 2) / k0 };
 }
 // Petit échantillon de couleurs autour d'un point (pour reconnaître « c'est mon tour »)
@@ -143,8 +143,8 @@ function setupTrigger() {
   $('calib').hidden = !(cfg.trigger === 'tour' && !turnRef);
   $('status').textContent = cfg.trigger === 'manuel' ? '👆 touche l\'écran quand c\'est ton tour' : cfg.trigger === 'tour' ? (turnRef ? '👀 j\'attends ton tour' : '') : '';
 }
-$('live').addEventListener('click', (e) => {
-  if (e.target.closest('#bar, #advice, button, details')) return;
+$('vidPane').addEventListener('click', (e) => {
+  if (e.target.closest('button')) return;
   if (cfg.trigger === 'tour' && (!turnRef || calibrating)) {
     const p = toVideo(e.clientX, e.clientY);
     turnRef = { ...p, sample: patch(p.x, p.y) }; turnFired = true; calibrating = false;
@@ -155,12 +155,14 @@ $('recalib').onclick = () => { calibrating = true; turnRef = null; $('calib').hi
 
 // Zone utile = le rectangle pointillé affiché à l'écran, converti en pixels de la vidéo
 // (la vidéo est affichée en "cover", donc rognée sur les bords).
+function fitK(v, vr) { return getComputedStyle(v).objectFit === 'contain' ? Math.min(vr.width / v.videoWidth, vr.height / v.videoHeight) : Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight); }
 function crop(max) {
   const v = $('video'), vr = v.getBoundingClientRect(), fr = $('frame').getBoundingClientRect();
-  const k0 = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  const k0 = fitK(v, vr);
   const ox = (vr.width - v.videoWidth * k0) / 2, oy = (vr.height - v.videoHeight * k0) / 2;
   const sx = Math.max(0, (fr.left - vr.left - ox) / k0), sy = Math.max(0, (fr.top - vr.top - oy) / k0);
-  const sw = Math.min(v.videoWidth - sx, fr.width / k0), sh = Math.min(v.videoHeight - sy, fr.height / k0);
+  const ex = (fr.right - vr.left - ox) / k0, ey = (fr.bottom - vr.top - oy) / k0;
+  const sw = Math.min(v.videoWidth, ex) - sx, sh = Math.min(v.videoHeight, ey) - sy;
   const k = Math.min(1, max / Math.max(sw, sh)), c = document.createElement('canvas');
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
@@ -168,6 +170,13 @@ function crop(max) {
 }
 function thumb() { const c = crop(48); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const g = []; for (let i = 0; i < d.length; i += 4) g.push((d[i] + d[i + 1] + d[i + 2]) / 3); return g; }
 function diff(a, b) { if (a.length !== b.length) return 999; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+// Affiche tes 2 cartes (et le board) lues sur la photo
+function showHand(r) {
+  if (!r.table_visible) return;
+  const hc = r.hero_cards.map(parseCard).filter(Boolean), bd = r.board.map(parseCard).filter(Boolean);
+  if (hc.length) $('myCards').innerHTML = hc.map((c) => cardHTML(c, true)).join('');
+  $('boardLine').innerHTML = bd.length ? bd.map((c) => cardHTML(c)).join('') : '<span class="note">pas encore de flop</span>';
+}
 // Adversaires déjà croisés présents à la table
 function known(r) {
   const k = r.players.filter((p) => !p.is_hero).map((p) => profiles.known(p.name)).filter(Boolean);
@@ -183,6 +192,7 @@ async function shoot(force = false, myTurn = false) {
   try {
     const r = await vision.read(grab());
     if (myTurn && r.table_visible) r.hero_to_act = true; // déclenché parce que c'est ton tour
+    showHand(r);
     const ms = Math.round(performance.now() - t0);
     const state = tracker.update(r, shotAt);
     $('read').innerHTML = r.table_visible
@@ -202,7 +212,7 @@ async function shoot(force = false, myTurn = false) {
       $('advice').innerHTML = `<div class="adv-action" style="background:#8e9bae">❓ Pas de conseil</div><p class="adv-why">${!r.table_visible ? 'Je ne vois pas de table : cadre mieux l\'écran.' : 'Raison : ' + (tracker.lastReason || 'lecture incomplète') + '.'}</p>`;
       $('advice').hidden = false;
     } else if (r.table_visible && !r.hero_to_act) {
-      $('advice').hidden = true;
+      $('advice').innerHTML = '<div class="adv-action" style="background:#2a3546">⏳ Pas ton tour</div>';
     }
   } catch (e) { $('status').textContent = '⚠ ' + describeError(e); }
   finally { inFlight = false; }

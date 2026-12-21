@@ -148,7 +148,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
       why = `Il te faut ${pct(potOdds)} d'equity pour suivre (${callAmt} à payer pour un pot de ${pot + callAmt}) et tu n'en as que ${pct(equity)}. Se coucher économise des jetons.`;
       lesson = 'Savoir se coucher : le poker se gagne en évitant de payer quand les cotes ne sont pas bonnes.';
     }
-    if (action === 'call' && callIsAllIn) action = 'allin', amount = maxTo;
+    if (action === 'call' && callIsAllIn) { action = 'allin'; amount = maxTo; var callAllIn = callAmt; }
   }
   if (action === 'call') amount = callAmt;
 
@@ -171,7 +171,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
   });
 
   return {
-    action, amount, label: LABEL[action] + (amount && action !== 'fold' && action !== 'check' ? ` ${action === 'raise' ? 'à ' : ''}${amount}` : ''),
+    action, amount, label: typeof callAllIn !== 'undefined' && callAllIn ? `SUIVRE À TAPIS (${callAllIn})` : LABEL[action] + (amount && action !== 'fold' && action !== 'check' ? ` ${action === 'raise' ? 'à ' : ''}${amount}` : ''),
     equity, potOdds, toCall: callAmt, handName, why, lesson, timing, opponents: oppLines, ms: Date.now() - t0,
   };
 }
