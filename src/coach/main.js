@@ -8,12 +8,12 @@ import { adviceHTML, statsTableHTML, cardHTML } from '../ui/render.js';
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
-['apiKey', 'pseudo', 'interval', 'voice'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
+['apiKey', 'pseudo', 'interval', 'voice', 'tournoi'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
 let vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
 
 function saveCfg() {
-  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', interval: Number($('interval').value), voice: $('voice').checked });
+  Object.assign(cfg, { apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
@@ -84,7 +84,7 @@ async function shoot(force = false) {
       const key = `${tracker.hand?.key}|${state.street}|${state.currentBet}|${state.pot}`;
       if (force || key !== lastAdviceKey) {
         lastAdviceKey = key;
-        const a = advise(state, profiles);
+        const a = advise({ ...state, tournament: cfg.tournoi }, profiles);
         $('advice').innerHTML = adviceHTML(a);
         $('advice').hidden = false;
         if (cfg.voice && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(a.label.replace('(call)', '').replace('(parole)', '')), { lang: 'fr-FR' })); }

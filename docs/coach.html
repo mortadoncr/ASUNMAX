@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>Poker IA · Coach caméra</title><link rel="stylesheet" href="style.css">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Poker IA"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><title>Poker IA · Coach caméra</title><link rel="stylesheet" href="style.css">
 <style>
 #live { position:fixed; inset:0; background:#000; }
 #video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
@@ -16,6 +16,7 @@
     <label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
     <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
     <label>Vérification de l'écran</label><select id="interval"><option value="700" selected>Toutes les 0,7 s (envoi seulement si l'écran change)</option><option value="1500">Toutes les 1,5 s</option><option value="3000">Toutes les 3 s (le moins cher)</option></select>
+    <label class="inline"><input id="tournoi" type="checkbox"> C'est un tournoi (l'IA évite les tapis trop risqués)</label>
     <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
     <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
     <p class="note">Modèle Claude Haiku 5.5 (le moins cher) : environ 0,02 centime par photo envoyée, soit environ 1 centime pour 50 photos. Une photo n'est envoyée que si l'écran a changé. Le coût réel s'affiche en bas de l'écran. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>

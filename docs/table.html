@@ -25,10 +25,15 @@
   <label class="inline"><input class="botpick" type="checkbox" value="requin" checked> Sharky : requin large-agressif</label>
   <label class="inline"><input class="botpick" type="checkbox" value="station" checked> Gaston : calling station (paye tout)</label>
   <label class="inline"><input class="botpick" type="checkbox" value="fou"> Zinzin : maniaque (bluffe vite)</label>
+  <label>Mode</label><select id="optMode"><option value="libre">Partie libre (recave automatique) : pour tester</option><option value="tournoi">Tournoi (blindes qui montent, élimination)</option></select>
+  <label>Tapis de départ</label><select id="optDepth"><option value="20">20 grosses blindes : très rapide, beaucoup de tapis</option><option value="40" selected>40 grosses blindes : rapide</option><option value="100">100 grosses blindes : classique</option></select>
+  <label>Blindes de départ</label><select id="optBB"><option value="2">1/2</option><option value="10" selected>5/10</option><option value="20">10/20</option></select>
+  <label>Tournoi : les blindes montent ×1,5 toutes les</label><select id="optLevel"><option value="5">5 mains (turbo)</option><option value="8" selected>8 mains</option><option value="12">12 mains</option></select>
+  <label>Vitesse des bots</label><select id="optSpeed"><option value="0.5" selected>Rapide</option><option value="1">Normale (les tells de timing sont plus marqués)</option></select>
   <p><button id="go" class="primary">Lancer la partie</button></p></div>
   <p class="note">Projette cette page et filme-la avec le coach caméra sur l'iPhone. Tu peux aussi afficher directement le « cerveau » de l'IA à droite.</p></div>
 <div id="game" hidden>
-  <div><div class="felt"><div class="top"><span id="handNo"></span><span id="pot"></span></div><div id="board"></div><div id="seats"></div>
+  <div><div class="felt"><div class="top"><span id="handNo"></span><span id="pot"></span></div><div id="levelInfo" style="text-align:center;font-weight:700;color:#cfe"></div><div id="board"></div><div id="seats"></div>
     <div id="turnBanner" hidden>À TOI DE JOUER</div></div>
     <div id="actions" hidden><button id="foldBtn">Se coucher</button><button id="callBtn">Check</button>
       <input id="raiseAmt" type="number"><button id="raiseBtn">Relancer à</button>

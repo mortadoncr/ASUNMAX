@@ -70,12 +70,45 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
   const fair = 1 / (n + 1);
   const raiseT = fair + (1 - fair) * 0.35, betT = fair + (1 - fair) * 0.22;
   const potOdds = callAmt > 0 ? callAmt / (pot + callAmt) : 0;
-  const margin = street === 'preflop' ? 0.05 : 0.02;
+  let margin = street === 'preflop' ? 0.05 : 0.02;
+  // En tournoi, survivre compte : on paye un tapis un peu moins large
+  if (state.tournament && callAmt >= hero.stack * 0.5) margin += 0.05;
   const sizeTo = (frac) => clamp(Math.round((hero.roundBet || 0) + callAmt + frac * (pot + callAmt)), minTo, maxTo);
   const main = opps.length === 1 ? opps[0] : opps.find((o) => o.aggressive) || null;
 
   let action, amount = 0, why, lesson;
-  if (toCall === 0) {
+  // Petit tapis (≤ 12 grosses blindes) avant le flop, personne n'a relancé : stratégie « tapis ou se coucher »
+  const effBB = Math.min((hero.roundBet || 0) + hero.stack, Math.max(...state.opponents.map((o) => (o.roundBet || 0) + o.stack))) / bb;
+  const unopened = (state.currentBet || 0) <= bb;
+  const pf = percentile(cid(hero.cards[0]), cid(hero.cards[1]));
+  if (street === 'preflop' && unopened && effBB <= 12) {
+    // plus le tapis est petit et moins il y a de joueurs, plus on pousse large
+    const pushRange = Math.min(0.65, (2.4 / Math.max(effBB, 1)) * (n <= 2 ? 1.4 : n <= 4 ? 1 : 0.75));
+    if (pf <= pushRange) {
+      action = 'allin'; amount = maxTo;
+      why = `Tu n'as que ${effBB.toFixed(1).replace('.', ',')} grosses blindes : pas la place de relancer puis de jouer après le flop. Ta main est dans le top ${pct(pf)}, et avec ce tapis on fait tapis avec le top ${pct(pushRange)}. Souvent tout le monde se couche et tu ramasses les blindes.`;
+    } else if (toCall === 0) {
+      action = 'check'; why = `Petit tapis (${effBB.toFixed(1).replace('.', ',')} BB) et main faible (top ${pct(pf)}) : tu es déjà de grosse blinde, regarde le flop gratuitement.`;
+    } else {
+      action = 'fold'; why = `Petit tapis (${effBB.toFixed(1).replace('.', ',')} BB) : soit tapis, soit tu te couches. Ta main (top ${pct(pf)}) est en dehors de la zone de tapis (top ${pct(pushRange)}), donc tu te couches et tu attends mieux.`;
+    }
+    lesson = 'Push/fold : sous ~12 grosses blindes, on ne relance plus « un peu » : soit tapis, soit on se couche. Le tapis met la pression maximale et évite les décisions difficiles après le flop.';
+  } else if (street === 'preflop' && unopened) {
+    // Personne n'a relancé : on ouvre (relance) ou on se couche ; rarement « suivre »
+    const openRange = n <= 1 ? 0.6 : n === 2 ? 0.4 : n === 3 ? 0.3 : n <= 5 ? 0.22 : 0.15;
+    if (pf <= openRange) {
+      action = 'raise'; amount = clamp(Math.round(bb * (n <= 2 ? 2.5 : 3)), minTo, maxTo);
+      if (amount >= maxTo * 0.5) { action = 'allin'; amount = maxTo; }
+      why = `Personne n'a relancé et ta main est dans le top ${pct(pf)}. Avec ${n} adversaire${n > 1 ? 's' : ''} encore à parler, on ouvre avec environ le top ${pct(openRange)} : relance pour prendre l'initiative.`;
+      lesson = 'Ouvrir en relançant : quand tu entres dans un coup, relance plutôt que de suivre (« limper »). Tu peux gagner les blindes tout de suite, et sinon tu as l\'initiative.';
+    } else if (toCall === 0) {
+      action = 'check'; why = `Tu es de grosse blinde et personne n'a relancé : regarde le flop gratuitement avec ta main (top ${pct(pf)}).`;
+      lesson = 'Grosse blinde : quand personne n\'a relancé, le flop est gratuit. Pas besoin de relancer une main moyenne.';
+    } else {
+      action = 'fold'; why = `Ta main (top ${pct(pf)}) est trop faible pour ouvrir avec ${n} adversaire${n > 1 ? 's' : ''} : on ouvre seulement avec le top ${pct(openRange)}. Couche-toi, ça ne coûte rien.`;
+      lesson = 'Sélection des mains : plus il reste de joueurs à parler, plus il faut une bonne main pour entrer dans le coup.';
+    }
+  } else if (toCall === 0) {
     if (equity >= betT) {
       const station = main && main.d.foldToBet != null && main.d.foldToBet < 0.3;
       const frac = equity > 0.8 ? 0.75 : station ? 0.8 : 0.55;
@@ -105,7 +138,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
     } else if (equity >= potOdds + margin) {
       action = 'call';
       why = `Tu dois payer ${callAmt} pour un pot de ${pot + callAmt}, donc il te faut ${pct(potOdds)} d'equity. Tu en as ${pct(equity)} : suivre est rentable sur le long terme.`;
-      lesson = 'Pot odds : compare toujours ton equity au rapport mise à payer / (pot + mise). Au-dessus, tu payes ; en dessous, tu te couches.';
+      lesson = state.tournament && callAmt >= hero.stack * 0.5 ? 'En tournoi, être éliminé coûte plus que perdre des jetons : on paye un tapis seulement avec une marge d\'avance.' : 'Pot odds : compare toujours ton equity au rapport mise à payer / (pot + mise). Au-dessus, tu payes ; en dessous, tu te couches.';
     } else if (main && opps.length === 1 && main.bluff > 0.4 && equity >= potOdds - 0.05) {
       action = 'call';
       why = `C'est un peu juste (${pct(equity)} pour ${pct(potOdds)} nécessaires), mais ${main.name} bluffe souvent (${pct(main.bluff)} estimé) : paye pour attraper le bluff.`;
@@ -122,8 +155,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
   // Description de la main
   let handName;
   if (board.length === 0) {
-    const p = percentile(cid(hero.cards[0]), cid(hero.cards[1]));
-    handName = `${shortName(hero.cards[0], hero.cards[1])} : top ${Math.max(1, Math.round(p * 100))} % des mains de départ`;
+    handName = `${shortName(hero.cards[0], hero.cards[1])} : top ${Math.max(1, Math.round(pf * 100))} % des mains de départ · ${effBB.toFixed(0)} BB`;
   } else handName = describe(evaluate([...hero.cards, ...board]));
 
   // Conseil de timing pour toi
