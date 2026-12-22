@@ -52,6 +52,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
   .cloth { inset:9% 5% 13%; border-radius:46cqw; } #stage { min-height:0; } .seat { width:98px; } #head { padding:8px 12px; gap:4px 12px; } #mid { flex-direction:column; }
   #brainBox { width:auto; max-height:38%; margin:8px; } #dock { padding:10px; } #dock.turn #log { display:none; } #actions { justify-content:center; width:100%; } #actions .main { min-width:0; flex:1; padding:.75em .4em; font-size:.98rem; } #actions .size { flex-wrap:wrap; justify-content:center; } #actions .size button { white-space:nowrap; }
 }
+/* Boutons rouge vif */
+#game button, #lobby .primary, #statsDlg button, #actions button, #actions #raiseBtn, #foldBtn { background:#e0141e !important; border-color:#e0141e !important; color:#fff; font-weight:700; }
+#game button:hover, #lobby .primary:hover, #statsDlg button:hover { background:#b90f18 !important; }
+#raiseRange { accent-color:#e0141e; }
+.pbet { z-index:3; }
+@media (max-width:760px) { .pbet { background:#141415cc; border-radius:99px; padding:.1em .5em .1em .3em; } }
 </style></head><body>
 <div id="lobby" class="wrap"><h1>Table du projet</h1><p>Hold'em sans limite contre des bots, en jetons fictifs.</p>
   <div class="box"><div class="cols"><div><label>Ton pseudo</label><input id="name" value="Moi">

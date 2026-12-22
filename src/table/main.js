@@ -76,7 +76,7 @@ function render() {
   const mi = table.players.indexOf(me), n = table.players.length;
   $('seats').innerHTML = table.players.map((p, i) => {
     const k = (i - mi + n) % n, [x, y] = k === 0 ? HERO : SPOTS[n - 1][k - 1];
-    const bx = k === 0 ? 50 : x + (50 - x) * 0.42, by = k === 0 ? 66 : y + (43 - y) * (x === 50 ? 0.5 : 0.36);
+    const bx = k === 0 ? 50 : x + (50 - x) * 0.42, by = k === 0 ? 66 : y + (43 - y) * (x === 50 ? 0.5 : y < 30 ? 0.62 : 0.36);
     const live = p.inHand && !p.folded;
     const cards = p.id === me.id || shown.has(p.id) ? (shown.get(p.id) || p.cards || []).map((c) => cardHTML(c)).join('') : live ? cardHTML(null) + cardHTML(null) : '';
     const la = lastAct[p.id] && lastAct[p.id].street === h.street ? LBL[lastAct[p.id].allIn ? 'allin' : lastAct[p.id].action] : '';
