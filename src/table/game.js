@@ -31,7 +31,7 @@ export class Table {
     this.buttonId = this.players[b].id;
     const inH = (p) => p.inHand;
     const sbIdx = elig.length === 2 ? b : this.nextIdx(b, inH), bbIdx = this.nextIdx(sbIdx, inH);
-    const deck = shuffle(newDeck());
+    const deck = this.nextDeck ? this.nextDeck() : shuffle(newDeck()); // nextDeck : cartes imposées par l'arène
     for (let k = 0; k < 2; k++) for (const p of this.players) if (p.inHand) p.cards.push(deck.pop());
     this.hand = { deck, board: [], street: 'preflop', currentBet: 0, minRaise: this.bb, toActIdx: -1, actions: [], sawFlop: [], ended: false, result: null,
       number: ++this.handNo, sbId: this.players[sbIdx].id, bbId: this.players[bbIdx].id, turnStart: 0, startStacks: Object.fromEntries(this.players.map((p) => [p.id, p.stack])) };

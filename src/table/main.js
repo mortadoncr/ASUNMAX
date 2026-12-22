@@ -2,7 +2,8 @@
 import { Table } from './game.js';
 import { botDecide, STYLES, BOT_NAMES } from './bots.js';
 import { Profiles } from '../engine/profiles.js';
-import { advise } from '../engine/advisor.js';
+import { think } from '../brain/brain.js';
+import { stateFor } from '../brain/state.js';
 import { cardHTML, adviceHTML, statsTableHTML, esc } from '../ui/render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +66,7 @@ function scheduleBot() {
 // Places autour de la table (toi en bas, puis sens horaire) : [x, y] en %, et position de la mise
 const SPOTS = { 1: [[50, 12]], 2: [[17, 30], [83, 30]], 3: [[14, 46], [50, 12], [86, 46]], 4: [[13, 60], [27, 16], [73, 16], [87, 60]] };
 const HERO = [50, 84];
+let adviceKey = '', advice = null;
 let turnKey = '', turnSince = 0;
 setInterval(() => { const el = document.querySelector('.seat.toact .plast'); if (el) el.textContent = `Réfléchit, ${Math.floor((Date.now() - turnSince) / 1000)} s`; }, 250);
 
@@ -103,10 +105,9 @@ function render() {
   // Cerveau intégré (affichage direct, sans caméra)
   // Calcul en avance : dès qu'un joueur agit, le conseil est recalculé, sans attendre ton tour
   if ($('brain').checked && !h.ended && me.inHand && !me.folded && me.stack > 0) {
-    const opponents = table.players.filter((p) => p !== me && p.inHand && !p.folded)
-      .map((p) => ({ name: p.name, stack: p.stack, roundBet: p.roundBet, actions: h.actions.filter((a) => a.pid === p.id) }));
-    const a = advise({ fmt: bbs, tournament: opts.mode === 'tournoi', street: h.street, board: h.board, pot: table.pot(), currentBet: h.currentBet, minRaiseTo: h.currentBet + h.minRaise, bb: table.bb,
-      hero: { name: me.name, cards: me.cards, stack: me.stack, roundBet: me.roundBet }, opponents }, profiles);
+    const k = `${h.number}|${h.actions.length}`; // un seul calcul par situation : le conseil ne change pas tout seul
+    if (k !== adviceKey) { adviceKey = k; advice = think(stateFor(table, me, { tournament: opts.mode === 'tournoi' }), profiles, { fmt: bbs }); }
+    const a = advice;
     $('brainBox').innerHTML = `<p class="pre">${myTurn ? 'À toi de jouer' : 'En avance, si rien ne change avant ton tour'}</p>` + adviceHTML(a); $('brainBox').hidden = false;
   } else $('brainBox').hidden = true;
   if (h.ended) $('result').innerHTML = (h.result.winners || []).map((w) => `${esc(w.name)} gagne ${bbs(w.amount)}${w.hand ? ` avec ${esc(w.hand)}` : ''}`).join('<br>') + `<br><small>Main suivante dans ${opts.speed < 1 ? '2,5' : '5'} s</small>`;

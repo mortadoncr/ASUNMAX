@@ -7,9 +7,10 @@ export const STYLES = {
   roc:     { label: 'Roc',            vpip: 0.15, pfr: 0.08, agg: 0.5, bluff: 0.04, slack: -0.02, tell: { strong: [4500, 6500], weak: [1200, 2200] } },
   requin:  { label: 'Requin (LAG)',   vpip: 0.38, pfr: 0.25, agg: 0.8, bluff: 0.30, slack: 0.03,  tell: null },
   station: { label: 'Calling station',vpip: 0.60, pfr: 0.05, agg: 0.15, bluff: 0.03, slack: 0.15, tell: null },
+  solide:  { label: 'Solide (TAG)',   vpip: 0.23, pfr: 0.18, agg: 0.75, bluff: 0.15, slack: -0.03, tell: null },
   fou:     { label: 'Maniaque',       vpip: 0.75, pfr: 0.50, agg: 0.9, bluff: 0.50, slack: 0.08,  tell: { strong: [3800, 5200], weak: [600, 1300] } },
 };
-export const BOT_NAMES = { roc: 'Rocco', requin: 'Sharky', station: 'Gaston', fou: 'Zinzin' };
+export const BOT_NAMES = { roc: 'Rocco', requin: 'Sharky', solide: 'Victor', station: 'Gaston', fou: 'Zinzin' };
 const rnd = ([a, b]) => a + Math.random() * (b - a);
 
 export function botDecide(table, p, speed = 1) {
