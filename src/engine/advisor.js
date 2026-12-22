@@ -55,7 +55,7 @@ const LABEL = { fold: 'SE COUCHER', check: 'CHECK (parole)', call: 'SUIVRE (call
  *           opponents:[{ name, stack, roundBet, actions:[{street, action, timeMs}] }] }   (adversaires encore dans le coup)
  */
 export function advise(state, profiles, { iters = 1800 } = {}) {
-  const { hero, board, bb = 10 } = state;
+  const { hero, board, bb = 10, fmt = String } = state; // fmt : façon d'écrire les montants
   const street = state.street || (board.length === 0 ? 'preflop' : board.length === 3 ? 'flop' : board.length === 4 ? 'turn' : 'river');
   const opps = state.opponents.map((o) => oppModel(o, profiles, street));
   const n = Math.max(1, opps.length);
@@ -137,7 +137,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
       lesson = 'Relancer pour la valeur : avec une main forte, fais grossir le pot pendant que les autres veulent encore payer.';
     } else if (equity >= potOdds + margin) {
       action = 'call';
-      why = `Tu dois payer ${callAmt} pour un pot de ${pot + callAmt}, donc il te faut ${pct(potOdds)} d'equity. Tu en as ${pct(equity)} : suivre est rentable sur le long terme.`;
+      why = `Tu dois payer ${fmt(callAmt)} pour un pot de ${fmt(pot + callAmt)}, donc il te faut ${pct(potOdds)} d'equity. Tu en as ${pct(equity)} : suivre est rentable sur le long terme.`;
       lesson = state.tournament && callAmt >= hero.stack * 0.5 ? 'En tournoi, être éliminé coûte plus que perdre des jetons : on paye un tapis seulement avec une marge d\'avance.' : 'Pot odds : compare toujours ton equity au rapport mise à payer / (pot + mise). Au-dessus, tu payes ; en dessous, tu te couches.';
     } else if (main && opps.length === 1 && main.bluff > 0.4 && equity >= potOdds - 0.05) {
       action = 'call';
@@ -145,7 +145,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
       lesson = 'Bluff catch : contre un joueur qui bluffe beaucoup, on paye avec des mains moyennes qu\'on coucherait contre un joueur honnête.';
     } else {
       action = 'fold';
-      why = `Il te faut ${pct(potOdds)} d'equity pour suivre (${callAmt} à payer pour un pot de ${pot + callAmt}) et tu n'en as que ${pct(equity)}. Se coucher économise des jetons.`;
+      why = `Il te faut ${pct(potOdds)} d'equity pour suivre (${fmt(callAmt)} à payer pour un pot de ${fmt(pot + callAmt)}) et tu n'en as que ${pct(equity)}. Se coucher économise des jetons.`;
       lesson = 'Savoir se coucher : le poker se gagne en évitant de payer quand les cotes ne sont pas bonnes.';
     }
     if (action === 'call' && callIsAllIn) { action = 'allin'; amount = maxTo; var callAllIn = callAmt; }
@@ -171,7 +171,7 @@ export function advise(state, profiles, { iters = 1800 } = {}) {
   });
 
   return {
-    action, amount, label: typeof callAllIn !== 'undefined' && callAllIn ? `SUIVRE À TAPIS (${callAllIn})` : LABEL[action] + (amount && action !== 'fold' && action !== 'check' ? ` ${action === 'raise' ? 'à ' : ''}${amount}` : ''),
+    action, amount, label: typeof callAllIn !== 'undefined' && callAllIn ? `SUIVRE À TAPIS (${fmt(callAllIn)})` : LABEL[action] + (amount && action !== 'fold' && action !== 'check' ? ` ${action === 'raise' ? 'à ' : ''}${fmt(amount)}` : ''),
     equity, potOdds, toCall: callAmt, handName, why, lesson, timing, opponents: oppLines, ms: Date.now() - t0,
   };
 }

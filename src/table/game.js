@@ -14,6 +14,7 @@ export class Table {
   }
   get(id) { return this.players.find((p) => p.id === id); }
   pot() { return this.players.reduce((s, p) => s + (p.inHand ? p.totalBet : 0), 0); }
+  fmt(x) { return String(x); } // remplaçable par l'affichage (jetons ou BB)
   say(t) { this.log.push(t); if (this.log.length > 200) this.log.shift(); }
   canAct(p) { return p.inHand && !p.folded && !p.allIn; }
   nextIdx(i, pred) { const n = this.players.length; for (let k = 1; k <= n; k++) { const j = (((i + k) % n) + n) % n; if (pred(this.players[j])) return j; } return -1; }
@@ -74,12 +75,12 @@ export class Table {
     if (action === 'call' && toCall <= 0) action = 'check';
     if (action === 'fold') { p.folded = true; this.say(`${p.name} se couche`); }
     else if (action === 'check') this.say(`${p.name} checke`);
-    else if (action === 'call') { rec.amount = this.put(p, toCall); this.say(`${p.name} suit ${rec.amount}${p.allIn ? ' (tapis)' : ''}`); }
+    else if (action === 'call') { rec.amount = this.put(p, toCall); this.say(`${p.name} suit ${this.fmt(rec.amount)}${p.allIn ? ' (tapis)' : ''}`); }
     else if (action === 'raise' || action === 'bet' || action === 'allin') {
       const maxT = p.roundBet + p.stack, minT = h.currentBet + h.minRaise;
       let target = action === 'allin' ? maxT : Math.floor(Number(amount) || 0);
       target = Math.min(target, maxT);
-      if (target <= h.currentBet) { rec.amount = this.put(p, toCall); action = 'call'; this.say(`${p.name} suit ${rec.amount}${p.allIn ? ' (tapis)' : ''}`); }
+      if (target <= h.currentBet) { rec.amount = this.put(p, toCall); action = 'call'; this.say(`${p.name} suit ${this.fmt(rec.amount)}${p.allIn ? ' (tapis)' : ''}`); }
       else {
         if (target < minT && target < maxT) return `Relance minimum : ${minT}`;
         const isBet = h.currentBet === 0;
@@ -89,7 +90,7 @@ export class Table {
         h.currentBet = target;
         for (const o of this.players) if (o !== p && this.canAct(o)) o.acted = false;
         action = isBet ? 'bet' : 'raise'; rec.amount = target;
-        this.say(`${p.name} ${isBet ? 'mise' : 'relance à'} ${target}${p.allIn ? ' (tapis)' : ''}`);
+        this.say(`${p.name} ${isBet ? 'mise' : 'relance à'} ${this.fmt(target)}${p.allIn ? ' (tapis)' : ''}`);
       }
     } else return 'Action inconnue';
     rec.action = action; rec.allIn = p.allIn;
@@ -100,7 +101,7 @@ export class Table {
 
   finishUncontested(w) {
     const pot = this.pot(); w.stack += pot;
-    this.say(`${w.name} remporte ${pot}`);
+    this.say(`${w.name} remporte ${this.fmt(pot)}`);
     this.hand.result = { winners: [{ id: w.id, name: w.name, amount: pot }], shown: [] };
     this.endHand();
   }
@@ -123,7 +124,7 @@ export class Table {
     for (const [id, amt] of won) { const p = this.get(id); p.stack += amt; if (amt > 0) winners.push({ id, name: p.name, amount: amt, hand: describe(p.score) }); }
     const shown = live.map((p) => ({ id: p.id, name: p.name, cards: p.cards, hand: describe(p.score) }));
     for (const s of shown) this.say(`${s.name} montre ${s.hand}`);
-    for (const w of winners) this.say(`🏆 ${w.name} gagne ${w.amount} (${w.hand})`);
+    for (const w of winners) this.say(`🏆 ${w.name} gagne ${this.fmt(w.amount)} (${w.hand})`);
     h.result = { winners, shown };
     this.endHand();
   }

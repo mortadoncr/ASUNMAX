@@ -52,6 +52,24 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
   .cloth { inset:9% 5% 13%; border-radius:46cqw; } #stage { min-height:0; } .seat { width:98px; } #head { padding:8px 12px; gap:4px 12px; } #mid { flex-direction:column; }
   #brainBox { width:auto; max-height:38%; margin:8px; } #dock { padding:10px; } #dock.turn #log { display:none; } #actions { justify-content:center; width:100%; } #actions .main { min-width:0; flex:1; padding:.75em .4em; font-size:.98rem; } #actions .size { flex-wrap:wrap; justify-content:center; } #actions .size button { white-space:nowrap; }
 }
+/* Cartes des joueurs entièrement visibles au-dessus de la plaque */
+.pcards { height:clamp(50px,6.2cqw,84px); margin-bottom:3px; } .dealer { top:calc(clamp(50px,6.2cqw,84px) - .8em); }
+@media (max-width:760px) { #center { top:46%; } #actions .go .main { font-size:.92rem; } }
+/* Commandes centrées sous le joueur */
+#left { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
+#game { grid-template-rows:auto minmax(0,1fr) !important; }
+#dock { min-height:132px; justify-content:center; padding:10px 12px; }
+#actions { flex-direction:column; justify-content:center; gap:10px; } #actions .go, #actions .size { display:flex; justify-content:center; gap:8px; align-items:center; }
+#actions .go .main { min-width:150px; }
+#log { position:absolute; left:16px; bottom:10px; max-width:24%; flex:none; }
+@media (max-width:760px) { #log { display:none; } #actions .go { width:100%; } #actions .go .main { min-width:0; } }
+/* Cartes en couleur pleine : petit rang + symbole en haut à gauche, grand rang en bas à droite */
+#game .card[data-r] { position:relative; display:inline-block; text-align:left; color:#fff; font-family:"Arial Narrow","Roboto Condensed",system-ui,sans-serif; font-weight:700; padding:.16em 0 0 .2em; line-height:.95; box-shadow:inset 0 0 0 1px #ffffff40,0 2px 5px #0009; }
+#game .card[data-r] { font-size:clamp(.82rem,1.6cqw,1.4rem); } #game .card.big[data-r] { font-size:clamp(1rem,2.5cqw,2.2rem); }
+#game .card[data-r]::first-line { font-size:.72em; }
+#game .card[data-r] i { display:block; font-size:.72em; }
+#game .card[data-r]::after { content:attr(data-r); position:absolute; right:.12em; bottom:.06em; font-size:1.5em; line-height:1; letter-spacing:-.04em; }
+#game .card.s-s { background:#26262a; } #game .card.s-h { background:#a30d1c; } #game .card.s-c { background:#12802b; } #game .card.s-d { background:#0f48a8; }
 /* Boutons rouge vif */
 #game button, #lobby .primary, #statsDlg button, #actions button, #actions #raiseBtn, #foldBtn { background:#e0141e !important; border-color:#e0141e !important; color:#fff; font-weight:700; }
 #game button:hover, #lobby .primary:hover, #statsDlg button:hover { background:#b90f18 !important; }
@@ -76,14 +94,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
 <div id="game" hidden>
   <div id="head"><span class="brand">Table du projet</span><span id="handNo"></span><span id="levelInfo"></span><span class="grow"></span>
     <span>IA autorisée</span><label class="inline"><input id="brain" type="checkbox"> Conseils de l'IA</label><button id="statsBtn">Profils</button></div>
-  <div id="mid"><div id="stage"><div class="cloth"></div>
-    <div id="center"><div id="pot"></div><div id="board"></div><div id="result" aria-live="polite"></div></div><div id="seats"></div></div>
-    <div id="brainBox" class="box" hidden></div></div>
-  <div id="dock"><div id="log"></div>
-    <div id="actions" hidden>
+  <div id="mid"><div id="left"><div id="stage"><div class="cloth"></div>
+      <div id="center"><div id="pot"></div><div id="board"></div><div id="result" aria-live="polite"></div></div><div id="seats"></div><div id="log"></div></div>
+    <div id="dock"><div id="actions" hidden>
+      <div class="go"><button id="foldBtn" class="main">Se coucher</button><button id="callBtn" class="main">Check</button><button id="raiseBtn" class="main">Relancer</button></div>
       <div class="size"><button data-frac="0.5">½ pot</button><button data-frac="0.75">¾ pot</button><button data-frac="1">Pot</button><button id="allinBtn">Tapis</button>
-        <input id="raiseRange" type="range" aria-label="Montant de la mise"><input id="raiseAmt" type="number" aria-label="Montant exact"></div>
-      <button id="foldBtn" class="main">Se coucher</button><button id="callBtn" class="main">Check</button><button id="raiseBtn" class="main">Relancer</button></div></div>
+        <input id="raiseRange" type="range" aria-label="Montant de la mise"><input id="raiseAmt" type="number" step="any" aria-label="Montant exact en BB"> BB</div></div></div></div>
+    <div id="brainBox" class="box" hidden></div></div>
 </div>
 <dialog id="statsDlg"><div id="statsBox"></div><p><button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
 <script type="module" src="table.js"></script></body></html>

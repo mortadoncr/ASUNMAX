@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function cardHTML(c, big = false) {
   if (!c) return `<span class="card back${big ? ' big' : ''}"></span>`;
   const s = SUITS[c.s], r = RANKS[c.r - 2] === 'T' ? '10' : RANKS[c.r - 2];
-  return `<span class="card s-${s} ${s === 'h' || s === 'd' ? 'red' : ''}${big ? ' big' : ''}">${r}<i>${SUIT_SYM[s]}</i></span>`;
+  return `<span class="card s-${s} ${s === 'h' || s === 'd' ? 'red' : ''}${big ? ' big' : ''}" data-r="${r}">${r}<i>${SUIT_SYM[s]}</i></span>`;
 }
 const COLOR = { fold: '#e5484d', check: '#8e9bae', call: '#3e9bff', bet: '#30a46c', raise: '#30a46c', allin: '#f5a524' };
 export function adviceHTML(a, { showLesson = true, compact = false } = {}) {
