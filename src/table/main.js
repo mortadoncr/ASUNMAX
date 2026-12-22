@@ -33,7 +33,7 @@ $('go').onclick = () => {
   level = 1; busted = []; finished = false;
   table = new Table({ sb: Math.max(1, opts.bb / 2), bb: opts.bb, startStack: opts.bb * opts.depth, onChange: render, onHandEnd });
   table.fmt = bbs; gameId = Math.random().toString(36).slice(2, 7); codeHand = 0;
-  if ($('optCode').checked && innerWidth > 900) { $('code').checked = true; $('aide').value = 'non'; }
+  if ($('optCode').checked && innerWidth > 600 && innerHeight > 500) { $('code').checked = true; $('aide').value = 'non'; }
   me = table.addPlayer({ name });
   for (const st of picks) table.addPlayer({ name: BOT_NAMES[st], isBot: true, style: st });
   trainer.from = trainer.list.length; feedback = ''; adviceKey = '';

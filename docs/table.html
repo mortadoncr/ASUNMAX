@@ -86,7 +86,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
 #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#f3eee2; color:#1d211e; padding:.7em 1.1em; border-radius:8px; z-index:50; font-weight:600; } #toast[hidden] { display:none; }
 #game { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } #lobby { padding-left:max(18px,env(safe-area-inset-left)); padding-right:max(18px,env(safe-area-inset-right)); }
 #codeBox { width:clamp(270px,24vw,380px); flex:none; padding:14px 0 14px 14px; align-self:center; color:var(--soft); font-size:.9rem; text-align:center; } #codeBox[hidden] { display:none; } #codeImg svg { display:block; width:100%; border-radius:6px; }
-@media (max-width:900px) { #codeBox, #codeLbl, #optCodeLbl { display:none !important; } }
+@media (max-width:900px) { #mid { flex-direction:row; flex-wrap:wrap; } #codeBox { width:100%; padding:10px 0 0; } #codeImg { width:min(270px,34dvh); margin:auto; } #codeBox p { margin:.3em 0 0; } #codeBox:not([hidden]) ~ #left { flex:1 1 100%; min-height:540px; } #game:has(#codeBox:not([hidden])) { height:auto; min-height:100dvh; overflow:auto; } }
+@media (max-width:600px), (max-height:500px) { #codeBox, #codeLbl, .iphone { display:none !important; } }
+.iphone { border:2px solid var(--brass); border-radius:10px; padding:.7em 1em; margin:0 0 14px; } .iphone label { margin:0; font-weight:700; color:#f3eee2; font-size:1.05rem; }
 /* iPhone tenu à l'horizontale : tout tient sans défiler, commandes centrées sous le joueur */
 @media (max-height:500px) and (orientation:landscape) {
   #head { padding:3px 10px; gap:4px 12px; font-size:.78rem; flex-wrap:nowrap; white-space:nowrap; } #head .brand { display:none; } #levelInfo { overflow:hidden; text-overflow:ellipsis; min-width:0; } #head button, #head select { font-size:.78rem; padding:.3em .6em; }
@@ -98,6 +100,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
 }
 </style></head><body>
 <div id="lobby" class="wrap"><h1>Table du projet</h1><p>Hold'em sans limite contre des bots, en jetons fictifs.</p>
+  <div class="iphone"><label class="inline" id="optCodeLbl"><input id="optCode" type="checkbox" checked> Afficher le code pour l'iPhone</label></div>
   <div class="box"><div class="cols"><div><label>Ton pseudo</label><input id="name" value="Moi">
   <label>Adversaires (bots)</label>
   <label class="inline"><input class="botpick" type="checkbox" value="roc" checked> Rocco : roc serré (réfléchit longtemps avec ses grosses mains)</label>
@@ -108,8 +111,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
   <label>Tapis de départ</label><select id="optDepth"><option value="20">20 grosses blindes : très rapide, beaucoup de tapis</option><option value="40" selected>40 grosses blindes : rapide</option><option value="100">100 grosses blindes : classique</option></select>
   <label>Blindes de départ</label><select id="optBB"><option value="2">1/2</option><option value="10" selected>5/10</option><option value="20">10/20</option></select>
   <label>Tournoi : les blindes montent ×1,5 toutes les</label><select id="optLevel"><option value="5">5 mains (turbo)</option><option value="8" selected>8 mains</option><option value="12">12 mains</option></select>
-  <label>Vitesse des bots</label><select id="optSpeed"><option value="0.5" selected>Rapide</option><option value="1">Normale (les tells de timing sont plus marqués)</option></select>
-  <label class="inline" id="optCodeLbl"><input id="optCode" type="checkbox" checked> Afficher le code pour l'iPhone</label></div></div><p><button id="go" class="primary">Lancer la partie</button></p></div>
+  <label>Vitesse des bots</label><select id="optSpeed"><option value="0.5" selected>Rapide</option><option value="1">Normale (les tells de timing sont plus marqués)</option></select></div></div><p><button id="go" class="primary">Lancer la partie</button></p></div>
   <div class="data"><button id="bilanLobby">Mon bilan</button><button id="saveBtn">Sauvegarder mes données</button><label class="filebtn">Restaurer<input id="loadFile" type="file" accept=".json,application/json"></label></div>
   <p class="note">Tes profils d'adversaires et ton bilan restent sur cet appareil.</p></div>
 <div id="game" hidden>
