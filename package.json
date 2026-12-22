@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node src/table/sim.test.mjs && node src/brain/fast.test.mjs && node src/brain/trainer.test.mjs",
+    "test": "node src/table/sim.test.mjs && node src/brain/fast.test.mjs && node src/brain/trainer.test.mjs && node src/lecteur/code.test.mjs",
     "arene": "node src/brain/arena.mjs",
     "build": "node build.mjs"
   },
@@ -13,7 +13,8 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4"
   },
   "type": "module"
 }

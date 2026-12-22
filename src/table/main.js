@@ -5,6 +5,8 @@ import { botDecide, STYLES, BOT_NAMES } from './bots.js';
 import { Profiles } from '../engine/profiles.js';
 import { think } from '../brain/brain.js';
 import { stateFor } from '../brain/state.js';
+import qrcode from 'qrcode-generator';
+import { encode } from '../lecteur/code.js';
 import { Trainer, grade } from '../brain/trainer.js';
 import { cardStr, SUIT_SYM } from '../engine/cards.js';
 const nice2 = (c) => cardStr(c).replace('T', '10').replace(/[shdc]$/, (s) => SUIT_SYM[s]);
@@ -30,7 +32,8 @@ $('go').onclick = () => {
   opts = { bb: +$('optBB').value, depth: +$('optDepth').value, mode: $('optMode').value, speed: +$('optSpeed').value, levelHands: +$('optLevel').value };
   level = 1; busted = []; finished = false;
   table = new Table({ sb: Math.max(1, opts.bb / 2), bb: opts.bb, startStack: opts.bb * opts.depth, onChange: render, onHandEnd });
-  table.fmt = bbs;
+  table.fmt = bbs; gameId = Math.random().toString(36).slice(2, 7); codeHand = 0;
+  if ($('optCode').checked && innerWidth > 900) { $('code').checked = true; $('aide').value = 'non'; }
   me = table.addPlayer({ name });
   for (const st of picks) table.addPlayer({ name: BOT_NAMES[st], isBot: true, style: st });
   trainer.from = trainer.list.length; feedback = ''; adviceKey = '';
@@ -88,6 +91,16 @@ function think4me() { // un seul calcul par situation : le conseil ne change pas
   if (k !== adviceKey) { adviceKey = k; advice = think(stateFor(table, me, { tournament: opts.mode === 'tournoi' }), profiles, { fmt: bbs }); }
   return advice;
 }
+let gameId = '', codeHand = 0, codeText = '';
+function paintCode(h) { // code lu par l'appli iPhone ; en fin de main il est figé (les tapis sont recavés juste après)
+  $('codeBox').hidden = !$('code').checked; if ($('codeBox').hidden) { codeText = ''; return; }
+  if (h.ended && codeHand === h.number && codeText) return;
+  const t = encode(table, me, { game: gameId, tournament: opts.mode === 'tournoi' }); codeHand = h.ended ? h.number : 0;
+  if (t === codeText) return; codeText = t;
+  const q = qrcode(0, 'L'); q.addData(t, 'Byte'); q.make(); const n = q.getModuleCount(); let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) { let w = 1; while (x + w < n && q.isDark(y, x + w)) w++; d += `M${x} ${y}h${w}v1h-${w}z`; x += w; }
+  $('codeImg').innerHTML = `<svg viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" fill="#fff"/><path d="${d}"/></svg>`;
+}
 let turnKey = '', turnSince = 0;
 setInterval(() => { const el = document.querySelector('.seat.toact .plast'); if (el) el.textContent = `Réfléchit, ${Math.floor((Date.now() - turnSince) / 1000)} s`; }, 250);
 
@@ -95,6 +108,7 @@ const LBL = { fold: 'Couché', check: 'Check', call: 'Suit', bet: 'Mise', raise:
 
 function render() {
   const h = table.hand, toAct = table.toAct();
+  paintCode(h);
   const shown = new Map((h.result?.shown || []).map((s) => [s.id, s.cards]));
   $('handNo').textContent = `Main n°${h.number}`;
   $('levelInfo').textContent = `1 BB = ${table.bb} jetons (blindes ${table.sb}/${table.bb})` + (opts.mode === 'tournoi' ? ` · niveau ${level} · prochain dans ${opts.levelHands - (table.handNo % opts.levelHands || opts.levelHands) + 1} main(s)` : ' · partie libre (recave auto)');
@@ -159,6 +173,7 @@ document.querySelectorAll('[data-frac]').forEach((b) => (b.onclick = () => {
   const target = Math.round(me.roundBet + toCall + Number(b.dataset.frac) * (table.pot() + toCall));
   setRaise(target);
 }));
+$('code').onchange = () => render();
 $('aide').onchange = () => { try { localStorage.setItem('poker-ia-aide', $('aide').value); } catch {} render(); };
 try { const v = localStorage.getItem('poker-ia-aide'); if (v) $('aide').value = v; } catch {}
 const openReport = () => { $('statsBox').innerHTML = trainer.report(); $('statsDlg').showModal(); $('statsDlg').scrollTop = 0; };

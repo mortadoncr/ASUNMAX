@@ -85,6 +85,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
 .data { display:flex; gap:8px; flex-wrap:wrap; } .data button, .filebtn { background:#2b2b2e; border:1px solid #4c4c50; border-radius:8px; padding:.6em 1em; font-size:1rem; color:#f3eee2 !important; margin:0 !important; cursor:pointer; } .filebtn input { position:absolute; opacity:0; width:1px; height:1px; } .filebtn:focus-within { outline:3px solid var(--brass); }
 #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#f3eee2; color:#1d211e; padding:.7em 1.1em; border-radius:8px; z-index:50; font-weight:600; } #toast[hidden] { display:none; }
 #game { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } #lobby { padding-left:max(18px,env(safe-area-inset-left)); padding-right:max(18px,env(safe-area-inset-right)); }
+#codeBox { width:clamp(270px,24vw,380px); flex:none; padding:14px 0 14px 14px; align-self:center; color:var(--soft); font-size:.9rem; text-align:center; } #codeBox[hidden] { display:none; } #codeImg svg { display:block; width:100%; border-radius:6px; }
+@media (max-width:900px) { #codeBox, #codeLbl, #optCodeLbl { display:none !important; } }
 /* iPhone tenu à l'horizontale : tout tient sans défiler, commandes centrées sous le joueur */
 @media (max-height:500px) and (orientation:landscape) {
   #head { padding:3px 10px; gap:4px 12px; font-size:.78rem; flex-wrap:nowrap; white-space:nowrap; } #head .brand { display:none; } #levelInfo { overflow:hidden; text-overflow:ellipsis; min-width:0; } #head button, #head select { font-size:.78rem; padding:.3em .6em; }
@@ -107,13 +109,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
   <label>Blindes de départ</label><select id="optBB"><option value="2">1/2</option><option value="10" selected>5/10</option><option value="20">10/20</option></select>
   <label>Tournoi : les blindes montent ×1,5 toutes les</label><select id="optLevel"><option value="5">5 mains (turbo)</option><option value="8" selected>8 mains</option><option value="12">12 mains</option></select>
   <label>Vitesse des bots</label><select id="optSpeed"><option value="0.5" selected>Rapide</option><option value="1">Normale (les tells de timing sont plus marqués)</option></select>
-  </div></div><p><button id="go" class="primary">Lancer la partie</button></p></div>
+  <label class="inline" id="optCodeLbl"><input id="optCode" type="checkbox" checked> Afficher le code pour l'iPhone</label></div></div><p><button id="go" class="primary">Lancer la partie</button></p></div>
   <div class="data"><button id="bilanLobby">Mon bilan</button><button id="saveBtn">Sauvegarder mes données</button><label class="filebtn">Restaurer<input id="loadFile" type="file" accept=".json,application/json"></label></div>
   <p class="note">Tes profils d'adversaires et ton bilan restent sur cet appareil.</p></div>
 <div id="game" hidden>
   <div id="head"><span class="brand">Table du projet</span><span id="handNo"></span><span id="levelInfo"></span><span class="grow"></span>
-    <label class="inline">Aide <select id="aide"><option value="coach">Entraîneur</option><option value="direct">Conseils en direct</option><option value="non">Aucune</option></select></label><button id="bilanBtn">Bilan</button><button id="statsBtn">Profils</button><button id="quitBtn">Quitter</button></div>
-  <div id="mid"><div id="left"><div id="stage"><div class="cloth"></div>
+    <label class="inline" id="codeLbl"><input id="code" type="checkbox"> Code iPhone</label><label class="inline">Aide <select id="aide"><option value="coach">Entraîneur</option><option value="direct">Conseils en direct</option><option value="non">Aucune</option></select></label><button id="bilanBtn">Bilan</button><button id="statsBtn">Profils</button><button id="quitBtn">Quitter</button></div>
+  <div id="mid"><div id="codeBox" hidden><div id="codeImg"></div><p>Vise ce code avec l'appli Poker Coach.</p></div><div id="left"><div id="stage"><div class="cloth"></div>
       <div id="center"><div id="pot"></div><div id="board"></div><div id="result" aria-live="polite"></div></div><div id="seats"></div><div id="log"></div></div>
     <div id="dock"><div id="actions" hidden>
       <div class="go"><button id="foldBtn" class="main">Se coucher</button><button id="callBtn" class="main">Check</button><button id="raiseBtn" class="main">Relancer</button></div>

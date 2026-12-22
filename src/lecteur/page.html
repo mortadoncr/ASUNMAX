@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Poker Coach</title>
+<style>
+* { box-sizing:border-box; } html,body { height:100%; margin:0; background:#141415; color:#f3eee2; font:15px/1.35 system-ui,-apple-system,sans-serif; -webkit-user-select:none; user-select:none; overflow:hidden; }
+#app { height:100%; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px; padding:9px calc(12px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)*.5) 12px; }
+#etat { display:flex; justify-content:space-between; gap:8px; font-size:.82rem; color:#aeaeb2; } #etat b { color:#e8a13a; } #etat.vu b { color:#4fc76b; }
+#cartes { display:flex; align-items:flex-end; gap:12px; min-height:78px; } .grp { display:flex; gap:4px; } #infos { margin-left:auto; text-align:right; font-size:.85rem; color:#aeaeb2; } #infos b { color:#f3eee2; font-size:1rem; }
+.c { position:relative; width:56px; height:78px; border-radius:7px; color:#fff; font-weight:700; padding:3px 0 0 6px; font-size:16px; line-height:1; box-shadow:inset 0 0 0 1px #ffffff40; } .c i { display:block; font-style:normal; font-size:14px; } .c::after { content:attr(data-r); position:absolute; right:4px; bottom:2px; font-size:34px; letter-spacing:-.04em; }
+.pt .c { width:31px; height:43px; border-radius:4px; font-size:10px; padding:2px 0 0 3px; } .pt .c i { font-size:9px; } .pt .c::after { font-size:19px; right:2px; bottom:1px; }
+.s { background:#26262a; } .h { background:#a30d1c; } .d { background:#0f48a8; } .k { background:#12802b; }
+#coup { overflow:auto; } #act { border-radius:12px; padding:13px 10px; text-align:center; font-size:1.75rem; line-height:1.1; font-weight:800; color:#fff; background:#3a3a3e; } #act small { display:block; font-size:.78rem; font-weight:600; margin-bottom:3px; } .avance { opacity:.72; }
+.a-fold { background:#b90f18 !important; } .a-check { background:#5b6472 !important; } .a-call { background:#1763b8 !important; } .a-bet,.a-raise { background:#12702a !important; } .a-allin { background:#a85a00 !important; }
+#why { margin:8px 2px 0; } #tell { margin:6px 0 0; padding:6px 9px; border-radius:7px; background:#3b2a07; font-size:.88rem; } #tell:empty { display:none; }
+#bas { display:flex; gap:7px; align-items:center; } #bas button, .bt { background:#e0141e; color:#fff; border:0; border-radius:8px; padding:9px 12px; font:700 .85rem system-ui; } #bas button.off { background:#3a3a3e; } #ms { margin-left:auto; font-size:.75rem; color:#aeaeb2; }
+#vue { position:fixed; inset:0; background:#1f1f21; padding:12px calc(14px + env(safe-area-inset-right)) 12px 14px; overflow:auto; } #vue[hidden] { display:none; } #vue h2 { margin:0 0 8px; font-size:1.1rem; } .j { border-top:1px solid #3b3b3e; padding:7px 0; font-size:.88rem; } .j b { font-size:1rem; } .rg { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:8px; } .bt { display:inline-block; } .bt input { position:absolute; opacity:0; width:1px; height:1px; }
+</style></head><body>
+<div id="app"><div id="etat"><b id="lien">Cherche la table</b><span id="main"></span></div>
+  <div id="cartes"><div class="grp" id="mes"></div><div class="grp pt" id="board"></div><div id="infos"></div></div>
+  <div id="coup"><div id="act">Vise la table</div><p id="why">Cadre l'écran de l'ordinateur à gauche, avec le code carré bien visible.</p><p id="tell"></p></div>
+  <div id="bas"><button id="voix" class="off">Voix</button><button id="joueurs">Adversaires</button><span id="ms"></span></div></div>
+<div id="vue" hidden><div class="rg"><button class="bt" id="fermer">Fermer</button><button class="bt" id="sauve">Sauvegarder</button><label class="bt">Restaurer<input id="fichier" type="file" accept=".json,application/json"></label></div><h2>Adversaires</h2><div id="liste"></div></div>
+<script src="lecteur.js"></script></body></html>
