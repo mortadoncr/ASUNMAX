@@ -4,9 +4,16 @@
 #live[hidden] { display:none !important; }
 #live { position:fixed; left:0; right:0; top:0; height:100dvh; background:#0b0f14; display:grid; grid-template-columns:1fr 1fr; }
 @media (orientation: portrait) { #live { grid-template-columns:1fr; grid-template-rows:42% 58%; } }
-#vidPane { position:relative; background:#000; overflow:hidden; }
+#vidPane { cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; position:relative; background:#000; overflow:hidden; }
 #video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 #frame { position:absolute; inset:3%; border:2px dashed #ffffff66; border-radius:10px; pointer-events:none; }
+#turnMark { position:absolute; border:2px solid #8e9bae; border-radius:8px; pointer-events:none; z-index:3; }
+#turnMark.on { border-color:#30d158; box-shadow:0 0 12px #30d158; }
+#turnMark::after { content:attr(data-sim); position:absolute; top:-1.4em; left:0; font-size:.7rem; color:#fff; background:#0008; padding:0 4px; border-radius:4px; }
+#logWrap { position:absolute; left:0; right:0; bottom:0; height:45%; background:#000c; z-index:4; }
+#logBox { margin:0; height:100%; overflow-y:auto; font:11px/1.35 ui-monospace,Menlo,monospace; color:#c8f7c5; padding:4px 6px; white-space:pre-wrap; }
+#logCopy { position:absolute; right:4px; top:4px; font-size:.75rem; padding:2px 8px; }
+#dbgBtn.active { background:#30a46c; }
 #tapPlay { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:1.2rem; padding:1em 1.4em; background:#30a46c; color:#fff; border:0; border-radius:14px; z-index:5; }
 #panel { display:flex; flex-direction:column; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 8px) 10px; overflow:auto; }
 #handBox { text-align:center; } #handBox .lbl { color:#8e9bae; font-size:.8rem; } #handBox .card.big { font-size:1.6rem; }
@@ -16,62 +23,87 @@
 #status { font-weight:700; font-size:.8rem; cursor:pointer; flex:1; } .info { font-size:.75rem; color:#c4cdd8; }
 @media (orientation: landscape) and (max-height: 500px) { #handBox .card.big { font-size:1.05rem; } #advice .adv-action { font-size:1.4rem; padding:.2em; } #advice .adv-why { font-size:.85rem; } #panel { gap:5px; } }
 .speed { font-size:.85rem; color:#9fe3bf; margin:.2em 0; } .speed.slow { color:#f5a524; }
+.tapFx { position:fixed; width:70px; height:70px; margin:-35px 0 0 -35px; border:3px solid #f5c542; border-radius:50%; pointer-events:none; z-index:20; animation:tapfx .6s ease-out forwards; }
+@keyframes tapfx { from { transform:scale(.3); opacity:1; } to { transform:scale(1.4); opacity:0; } }
+#advice { cursor:pointer; }
 .calib { background:#1d1606; border:2px solid #f5c542; border-radius:12px; padding:10px; font-size:.9rem; }
 .adv-more summary { color:#8e9bae; font-size:.85rem; }
+
+html,body { height:100%; overflow:hidden; }
+#rotate { display:none; }
+@media (orientation: portrait) { #rotate { display:flex; position:fixed; inset:0; z-index:50; background:#0b0f14; color:#fff; align-items:center; justify-content:center; text-align:center; font-size:1.4rem; line-height:1.6; } }
+#setup { position:fixed; inset:0; display:grid; grid-template-columns:1fr 1fr .8fr; gap:14px; padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 14px); }
+#setup[hidden] { display:none; }
+#setup .col { display:flex; flex-direction:column; gap:4px; min-width:0; justify-content:center; }
+#setup h1 { margin:0 0 4px; font-size:1.3rem; } #setup label { font-size:.8rem; color:#8e9bae; margin-top:4px; } #setup label.inline { color:#e6edf3; font-size:.9rem; }
+#setup input, #setup select { padding:.45em .6em; font-size:.95rem; } #setup .row { display:flex; gap:6px; } #setup .row input { flex:1; min-width:0; }
+#setup button.big { padding:.9em; font-size:1.05rem; margin:4px 0; width:100%; }
+.warn { background:#3b2a07; border-left:3px solid #f5c542; padding:.3em .5em; border-radius:6px; font-size:.75rem; margin:0; }
+.err { background:#3b1219; border-left:3px solid #e5484d; padding:.4em .6em; border-radius:6px; font-size:.8rem; max-height:40vh; overflow:auto; }
+#opp { position:fixed; inset:0; z-index:30; background:#0b0f14; display:grid; grid-template-columns:34% 1fr; }
+#opp[hidden] { display:none; }
+#oppList { display:flex; flex-direction:column; border-right:1px solid #263040; padding:calc(env(safe-area-inset-top) + 6px) 6px 6px calc(env(safe-area-inset-left) + 8px); min-height:0; }
+.oppHead { display:flex; justify-content:space-between; align-items:center; padding:2px 2px 6px; }
+#oppItems { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+.oppItem { text-align:left; padding:.45em .6em; border-radius:8px; background:#151c26; border:1px solid #263040; color:#e6edf3; }
+.oppItem.sel { border-color:#30a46c; background:#13261c; } .oppItem small { display:block; color:#8e9bae; font-size:.72rem; }
+.oppTools { display:flex; gap:6px; padding-top:6px; } .btnlike { border:1px solid #263040; border-radius:10px; padding:.45em .8em; background:#2a3546; cursor:pointer; }
+#oppDetail { overflow-y:auto; padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 10px 12px; }
+#oppDetail h2 { margin:0; font-size:1.2rem; } .badge { display:inline-block; background:#2a3546; border-radius:6px; padding:1px 8px; font-size:.8rem; margin-left:6px; }
+.chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:5px; margin:8px 0; }
+.chip { background:#151c26; border-radius:8px; padding:4px 6px; } .chip b { display:block; font-size:1.05rem; } .chip span { font-size:.68rem; color:#8e9bae; }
+.ai { background:#121a2b; border-left:3px solid #6e8bff; border-radius:8px; padding:6px 10px; font-size:.88rem; } .ai ul { margin:.3em 0; padding-left:1.2em; }
+.hands { font-size:.8rem; } .hands div { padding:3px 0; border-bottom:1px solid #1d2633; } .pos { color:#30d158; } .neg { color:#e5484d; }
 </style></head><body>
-<div id="setup" class="wrap">
-  <h1>📱 Coach caméra</h1>
-  <p class="note">Filme l'écran de la partie : l'IA lit les cartes, les pseudos, les mises et le temps de réflexion de chacun, puis te dit quoi jouer et pourquoi.</p>
-  <p id="standaloneWarn" hidden style="background:#3b2a07;border-left:3px solid #f5c542;padding:.5em .7em;border-radius:6px">⚠ Cette icône date de l'ancienne version : sur iOS 17, la caméra y est bloquée. <b>Supprime l'icône</b> (appui long → Supprimer le signet), ouvre <b>asunmax.netlify.app/coach.html</b> dans Safari, puis <b>Partager → Sur l'écran d'accueil</b> à nouveau : la nouvelle icône ouvrira l'appli dans Safari, où la caméra marche.</p>
-  <div class="box">
+<div id="rotate">📱↻<br>Tourne ton téléphone<br>en mode paysage</div>
+<div id="setup">
+  <div class="col">
+    <h1>♠ Poker IA</h1>
+    <p id="standaloneWarn" hidden class="warn">⚠ Icône ancienne : supprime-la et réajoute la page depuis Safari (la caméra est bloquée ici).</p>
     <label>Qui lit l'image ?</label><select id="provider">
-      <option value="claude" selected>☁️ Claude Haiku (payant, ~0,03 centime par photo, le plus fiable)</option>
-      <option value="ollama">💻 Mon ordinateur, IA ouverte Ollama (gratuit)</option></select>
-    <div id="claudeBox"><label>Clé API Anthropic (stockée uniquement sur ce téléphone)</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off"></div>
+      <option value="claude" selected>☁️ Claude (≈0,03 c / photo)</option>
+      <option value="ollama">💻 Mon ordinateur (gratuit)</option></select>
+    <div id="claudeBox"><label>Clé API Anthropic</label><input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off"></div>
     <div id="ollamaBox" hidden>
-      <label>Adresse de ton ordinateur (tunnel https)</label><input id="ollamaUrl" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" autocapitalize="off">
-      <label>Modèle de vision</label><input id="ollamaModel" placeholder="qwen2.5vl:7b" autocapitalize="off">
-      <p><button id="testLocal">🔌 Tester la connexion</button> <span id="testOut" class="note"></span></p>
-      <p class="note">Guide d'installation sur l'ordi : <a href="ollama.html">asunmax.netlify.app/ollama.html</a>. Ton ordinateur doit rester allumé pendant la partie.</p>
+      <label>Adresse de l'ordinateur (<a href="ollama.html">guide</a>)</label><input id="ollamaUrl" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" autocapitalize="off">
+      <div class="row"><input id="ollamaModel" placeholder="qwen2.5vl:7b" autocapitalize="off"><button id="testLocal">🔌 Tester</button></div>
+      <div id="testOut" class="note"></div>
     </div>
-    <label>Ton pseudo dans la partie</label><input id="pseudo" placeholder="Moi">
+  </div>
+  <div class="col">
+    <label>Ton pseudo</label><input id="pseudo" placeholder="Moi">
     <label>Quand prendre une photo ?</label><select id="trigger">
-      <option value="tour" selected>📍 Seulement quand c'est mon tour (le moins cher, 1 photo par tour)</option>
+      <option value="tour" selected>📍 Quand c'est mon tour</option>
       <option value="manuel">👆 Quand je touche l'écran</option>
-      <option value="continu">🔁 En continu (mesure le temps de réflexion des autres, plus cher)</option></select>
-    <label>Mode continu : vérifier l'écran</label><select id="interval"><option value="700" selected>Toutes les 0,7 s (envoi seulement si l'écran change)</option><option value="1500">Toutes les 1,5 s</option><option value="3000">Toutes les 3 s (le moins cher)</option></select>
-    <label class="inline"><input id="tournoi" type="checkbox"> C'est un tournoi (l'IA évite les tapis trop risqués)</label>
-    <label class="inline"><input id="voice" type="checkbox" checked> Annoncer le coup à voix haute</label>
-    <p><button id="start" class="primary">🎥 Démarrer la caméra</button></p>
-    <p><button id="photoBtn">📷 Mode photo (si la vidéo ne marche pas)</button><input id="photoInput" type="file" accept="image/*" capture="environment" hidden></p>
-    <div id="photoOut"></div>
-    <p id="errBox" hidden style="background:#3b1219;border-left:3px solid #e5484d;padding:.5em .7em;border-radius:6px"></p>
-    <p class="note">Modèle Claude Haiku 5.5 (le moins cher) : environ 0,02 centime par photo envoyée, soit environ 1 centime pour 50 photos. Une photo n'est envoyée que si l'écran a changé. Le coût réel s'affiche en bas de l'écran. Mets une limite de dépenses sur ta clé. Ne partage pas ton téléphone déverrouillé avec la clé enregistrée.</p>
+      <option value="continu">🔁 En continu (plus cher)</option></select>
+    <select id="interval" hidden><option value="700" selected>Vérifier toutes les 0,7 s</option><option value="1500">Toutes les 1,5 s</option><option value="3000">Toutes les 3 s</option></select>
+    <label class="inline"><input id="tournoi" type="checkbox"> Tournoi</label>
+    <label class="inline"><input id="voice" type="checkbox" checked> Annoncer à voix haute</label>
   </div>
-  <div class="box"><h2>🧠 Mémoire des adversaires</h2><p class="note">Chaque adversaire est retenu par son pseudo (même mal lu d'une lettre) : style, bluffs, tells de timing. Quand tu le recroises, l'IA s'en sert directement.<br><b>Important :</b> ajoute la page à l'écran d'accueil (Partager → « Sur l'écran d'accueil »), sinon Safari peut effacer la mémoire après 7 jours sans visite. Pense aussi à faire une sauvegarde (📊 Profils → 💾).</p></div>
-  <div class="box"><h2>✍️ Mode manuel (sans caméra ni réseau)</h2>
-    <label>Mes cartes</label><input id="mHero" placeholder="Ah Kd">
-    <label>Board (0, 3, 4 ou 5 cartes)</label><input id="mBoard" placeholder="Kc 7s 2h">
-    <label>Pot total</label><input id="mPot" type="number" value="60">
-    <label>À payer (0 si personne n'a misé)</label><input id="mCall" type="number" value="20">
-    <label>Adversaires encore dans le coup</label><input id="mOpps" type="number" value="1" min="1" max="8">
-    <label>Mon tapis</label><input id="mStack" type="number" value="1000">
-    <p><button id="manualGo">Conseiller</button></p><div id="manualOut"></div>
+  <div class="col">
+    <button id="start" class="primary big">🎥 Démarrer</button>
+    <button id="oppBtn" class="big">👥 Adversaires <span id="oppCount"></span></button>
+    <p id="errBox" hidden class="err"></p>
   </div>
-  <p><a href="index.html">← Accueil</a></p>
 </div>
 <div id="live" hidden>
   <div id="vidPane">
     <video id="video" playsinline muted autoplay></video><div id="frame"></div>
+    <div id="turnMark" hidden></div>
+    <div id="logWrap" hidden><button id="logCopy">📋 Copier</button><pre id="logBox"></pre></div>
     <button id="tapPlay" hidden>▶ Toucher pour lancer la vidéo</button>
   </div>
   <div id="panel">
-    <div id="calib" hidden class="calib">📍 <b>Réglage (une seule fois)</b> : quand c'est ton tour, <b>touche sur l'image à gauche la zone qui s'allume</b> (tes boutons d'action ou « À toi de jouer »). Ensuite, une photo est prise à chaque fois que cette zone se rallume.</div>
+    <div id="calib" hidden class="calib">📍 <b>Réglage (une seule fois)</b> : quand c'est ton tour, <b>touche sur l'image à gauche la zone qui s'allume</b> (tes boutons d'action ou « À toi de jouer »). Un cadre apparaît sur la vidéo : il devient <b>vert</b> quand c'est ton tour, et une photo part à ce moment-là. Touche plutôt <b>au milieu de tes boutons</b>.</div>
     <div id="handBox"><div class="lbl">Ta main</div><div id="myCards"><span class="card back big"></span><span class="card back big"></span></div><div id="boardLine"></div></div>
     <div id="advice"><div class="adv-action" style="background:#2a3546">En attente…</div></div>
-    <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸</button><button id="recalib">📍</button><button id="statsBtn">📊</button><span id="status"></span></div>
+    <div id="bar"><button id="back">✕</button><button id="pause">⏸</button><button id="now">📸</button><button id="recalib">📍</button><button id="statsBtn">👥</button><button id="dbgBtn" title="Logs de debug">🐞</button><span id="status"></span></div>
     <div class="info" id="read" hidden></div>
   </div>
 </div>
-<dialog id="statsDlg"><div id="statsBox"></div><p><button id="exportStats">💾 Sauvegarder (fichier)</button> <label class="inline" style="display:inline-flex"><input id="importStats" type="file" accept="application/json,.json" hidden><span style="border:1px solid #263040;border-radius:10px;padding:.6em 1em;background:#2a3546;cursor:pointer">📂 Restaurer</span></label> <button id="resetStats">Effacer</button> <button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
+<div id="opp" hidden>
+  <div id="oppList"><div class="oppHead"><b>👥 Adversaires</b><button id="oppClose">✕</button></div><div id="oppItems"></div>
+    <div class="oppTools"><button id="exportStats" title="Sauvegarder">💾</button><label class="btnlike" title="Restaurer"><input id="importStats" type="file" accept="application/json,.json" hidden>📂</label><button id="resetStats" title="Tout effacer">🗑</button></div></div>
+  <div id="oppDetail"><p class="note">Touche un adversaire pour voir son profil.</p></div>
+</div>
 <script type="module" src="coach.js"></script></body></html>

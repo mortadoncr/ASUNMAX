@@ -12,9 +12,10 @@ const PRICE_IN = 0.10 / 1e6, PRICE_OUT = 0.50 / 1e6;
 const num = { type: ['number', 'null'] };
 const SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['v', 'h', 'b', 'pot', 'bb', 'tc', 'me', 'p'],
+  required: ['v', 'u', 'h', 'b', 'pot', 'bb', 'tc', 'me', 'p'],
   properties: {
     v: { type: 'boolean', description: 'une table de poker est lisible' },
+    u: { type: 'boolean', description: 'les montants sont affichés en BB (grosses blindes), ex « 13.2 BB »' },
     h: { type: 'array', items: { type: 'string' }, description: 'les 2 cartes face visible du joueur de l\'écran, ex "Ah","Td","7c" (T=10 ; s pique, h cœur, d carreau, c trèfle)' },
     b: { type: 'array', items: { type: 'string' }, description: 'cartes communes au centre' },
     pot: { ...num, description: 'pot total affiché' },
@@ -25,7 +26,7 @@ const SCHEMA = {
       type: 'array', description: 'joueurs à la table',
       items: {
         type: 'object', additionalProperties: false,
-        required: ['n', 'me', 's', 'b', 'st', 't', 'sc'],
+        required: ['n', 'me', 's', 'b', 'st', 't', 'sc', 'hu'],
         properties: {
           n: { type: 'string', description: 'pseudo exact' },
           me: { type: 'boolean', description: 'c\'est le joueur de l\'écran' },
@@ -34,6 +35,7 @@ const SCHEMA = {
           st: { type: 'string', enum: ['a', 'f', 'i', 'o'], description: 'a=actif f=couché i=tapis o=éliminé' },
           t: { type: 'boolean', description: 'c\'est à lui de parler' },
           sc: { type: 'array', items: { type: 'string' }, description: 'cartes retournées visibles (showdown), sinon []' },
+          hu: { type: 'array', items: { type: 'number' }, description: 'stats affichées sous le pseudo « VPIP / PFR / 3bet  mains », ex [50,0,0,2], sinon []' },
         },
       },
     },
@@ -42,12 +44,14 @@ const SCHEMA = {
 const ST = { a: 'active', f: 'folded', i: 'allin', o: 'out' };
 // Remet la réponse compacte au format lisible utilisé par le reste de l'appli
 function expand(c) {
-  return { table_visible: c.v, hand_label: null, hero_cards: c.h || [], board: c.b || [], pot: c.pot, big_blind: c.bb, to_call: c.tc, hero_to_act: c.me,
-    players: (c.p || []).map((x) => ({ name: x.n, is_hero: x.me, stack: x.s, bet: x.b, status: ST[x.st] || 'active', to_act: x.t, last_action: null, shown_cards: x.sc || [] })) };
+  return { table_visible: c.v, in_bb: !!c.u, hand_label: null, hero_cards: c.h || [], board: c.b || [], pot: c.pot, big_blind: c.u ? 1 : c.bb, to_call: c.tc, hero_to_act: c.me,
+    players: (c.p || []).map((x) => ({ name: x.n, is_hero: x.me, stack: x.s, bet: x.b, status: ST[x.st] || 'active', to_act: x.t, last_action: null, shown_cards: x.sc || [],
+      hud: Array.isArray(x.hu) && x.hu.length >= 4 ? { vpip: x.hu[0], pfr: x.hu[1], threeBet: x.hu[2], hands: x.hu[3] } : null })) };
 }
 
 const SYSTEM = `Tu lis des photos d'un écran de poker Texas Hold'em prises avec un téléphone (reflets, angle, flou possibles).
 Retranscris uniquement ce qui est visible. Si une valeur est illisible, mets null (ou [] pour les cartes) plutôt que de deviner.
+Sous chaque pseudo, certains sites (ex. Winamax) affichent un tapis en BB et des stats « VPIP / PFR / 3bet » suivies du nombre de mains : recopie-les.
 Les cartes s'écrivent rang + couleur : 2-9, T (10), J, Q, K, A puis s (♠), h (♥), d (♦), c (♣). Le Valet = J, la Dame = Q, le Roi = K.`;
 
 export class Vision {
@@ -81,11 +85,11 @@ export class Vision {
 // Les petits modèles ne lisent pas les descriptions du schéma : on explique les clés dans le prompt.
 const LOCAL_SYSTEM = SYSTEM + `
 Réponds UNIQUEMENT en JSON avec ces clés :
-v = true si une table est lisible ; h = mes 2 cartes (joueur en bas de l'écran) ; b = cartes communes au centre ;
+v = true si une table est lisible ; u = true si les montants sont en BB ; h = mes 2 cartes (joueur en bas de l'écran) ; b = cartes communes au centre ;
 pot = pot total ; bb = grosse blinde ou null ; tc = montant sur le bouton Suivre/Call (0 si Check, null si aucun bouton) ;
 me = true si c'est à moi de jouer (boutons d'action visibles) ;
 p = liste des joueurs : n = pseudo exact, me = true si c'est moi, s = tapis, b = mise posée devant lui (0 si aucune),
-st = "a" actif / "f" couché / "i" à tapis / "o" éliminé, t = true si c'est à lui de parler, sc = cartes retournées sinon [].`;
+st = "a" actif / "f" couché / "i" à tapis / "o" éliminé, t = true si c'est à lui de parler, sc = cartes retournées sinon [], hu = [VPIP, PFR, 3bet, mains] lus sous le pseudo sinon [].`;
 
 export const DEFAULT_LOCAL_MODEL = 'qwen2.5vl:7b';
 

@@ -3,7 +3,8 @@ import { Tracker } from './tracker.js';
 import { Profiles } from '../engine/profiles.js';
 import { advise } from '../engine/advisor.js';
 import { parseCard } from '../engine/cards.js';
-import { adviceHTML, statsTableHTML, cardHTML } from '../ui/render.js';
+import { adviceHTML, cardHTML, esc } from '../ui/render.js';
+import { portrait } from '../engine/profiles.js';
 
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
@@ -23,6 +24,7 @@ function needSetup() {
 }
 function showProvider() { const l = $('provider').value === 'ollama'; $('claudeBox').hidden = l; $('ollamaBox').hidden = !l; }
 $('provider').onchange = showProvider; showProvider();
+const showInterval = () => { $('interval').hidden = $('trigger').value !== 'continu'; }; $('trigger').onchange = showInterval; showInterval();
 $('testLocal').onclick = async () => {
   saveCfg(); const out = $('testOut');
   if (!/^https:\/\//.test(cfg.ollamaUrl)) { out.textContent = '⚠ L\'adresse doit commencer par https://'; return; }
@@ -39,8 +41,17 @@ function saveCfg() {
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
+// ---- Logs de debug en direct (bouton 🐞) ----
+const logLines = []; let dbgOn = false;
+function log(msg, noisy = false) {
+  const d = new Date(), t = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0').slice(0, 1);
+  logLines.push(`${t} ${msg}`); if (logLines.length > 200) logLines.shift();
+  if (dbgOn) { const el = $('logBox'); el.textContent = logLines.slice(-60).join('\n'); el.scrollTop = el.scrollHeight; }
+}
+$('dbgBtn').onclick = () => { dbgOn = !dbgOn; $('logWrap').hidden = !dbgOn; $('dbgBtn').classList.toggle('active', dbgOn); log(dbgOn ? '🐞 logs affichés' : ''); };
+$('logCopy').onclick = () => navigator.clipboard?.writeText(logLines.join('\n')).then(() => log('📋 logs copiés'), () => {});
 // Affiche toute erreur à l'écran (sinon, sur iPhone, un bouton « ne fait rien » sans explication)
-const showErr = (msg) => { const b = $('errBox'); b.textContent = '⚠ ' + msg; b.hidden = false; if (!$('live').hidden) $('status').textContent = '⚠ ' + msg; };
+const showErr = (msg) => { log('⚠ ' + msg); const b = $('errBox'); b.textContent = '⚠ ' + msg; b.hidden = false; if (!$('live').hidden) $('status').textContent = '⚠ ' + msg; };
 window.addEventListener('error', (e) => showErr(e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(e.reason?.message || String(e.reason)));
 
@@ -73,7 +84,7 @@ $('start').onclick = async () => {
     }
     vision = makeVision();
     tracker = new Tracker(profiles, cfg.pseudo);
-    running = true; setupTrigger();
+    running = true; setupTrigger(); log(`🎥 caméra ${$('video').videoWidth}×${$('video').videoHeight} · lecture : ${isLocal() ? 'ordi ' + cfg.ollamaModel : 'Claude'} · mode : ${cfg.trigger}`);
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
     loop();
   } catch (e) {
@@ -110,7 +121,36 @@ $('pause').onclick = () => { running = !running; $('pause').textContent = runnin
 $('now').onclick = () => shoot(true, true);
 $('back').onclick = () => { running = false; stream?.getTracks().forEach((t) => t.stop()); wakeLock?.release?.(); $('live').hidden = true; $('setup').hidden = false; };
 $('status').onclick = () => { $('read').hidden = !$('read').hidden; };
-$('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };
+// ---- Onglet Adversaires : liste à gauche, fiche détaillée à droite ----
+let oppSel = null;
+const pct = (x) => (x == null ? '–' : Math.round(x * 100) + ' %');
+const ago = (t) => { if (!t) return '–'; const m = (Date.now() - t) / 60000; return m < 60 ? `il y a ${Math.max(1, Math.round(m))} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString('fr-FR'); };
+const isMe = (n) => cfg.pseudo && n.toLowerCase().replace(/\W/g, '') === cfg.pseudo.toLowerCase().replace(/\W/g, '');
+const ACT = { fold: 'couché', check: 'parole', call: 'suit', bet: 'mise', raise: 'relance' }, STR = { p: 'préflop', f: 'flop', t: 'turn', r: 'river' };
+function oppList() { return profiles.all().filter((d) => !isMe(d.name)).sort((a, b) => b.lastSeen - a.lastSeen); }
+function renderOpp() {
+  const list = oppList();
+  $('oppItems').innerHTML = list.length ? list.map((d) => `<button class="oppItem ${d.name === oppSel ? 'sel' : ''}" data-n="${esc(d.name)}"><b>${esc(d.name)}</b><small>${esc(d.style.label)} · ${d.hands} mains · ${ago(d.lastSeen)}</small></button>`).join('')
+    : '<p class="note">Aucun adversaire enregistré pour l\'instant. Ils apparaissent ici dès que la caméra lit leur pseudo.</p>';
+  $('oppItems').querySelectorAll('.oppItem').forEach((b) => (b.onclick = () => { oppSel = b.dataset.n; renderOpp(); }));
+  const d = list.find((x) => x.name === oppSel);
+  if (!d) { $('oppDetail').innerHTML = '<p class="note">Touche un adversaire pour voir son profil, ses stats et ses derniers coups.</p>'; return; }
+  const P = portrait(d), s = (x) => (x == null ? '–' : (x / 1000).toFixed(1) + ' s');
+  const chips = [['Mains', d.hands], ['VPIP', pct(d.vpip)], ['PFR', pct(d.pfr)], ['3-bet', d.site ? d.site.threeBet + ' %' : '–'], ['Agressivité', d.af == null ? '–' : d.af.toFixed(1)],
+    ['Couché / mise', pct(d.foldToBet)], ['Abattage', pct(d.wtsd)], ['Bluffs vus', pct(d.bluffRate)], ['Temps moyen', s(d.avgTime)], ['Résultat', d.net ? (d.net > 0 ? '+' : '') + d.net : '–']];
+  const hands = d.log.slice().reverse().map((h) => {
+    const acts = h.acts.map(([st, a, tc, t]) => `${STR[st] || st} : ${ACT[a] || a}${tc ? ' (face à ' + tc + ')' : ''}${t != null ? ' ' + String(t).replace('.', ',') + ' s' : ''}`).join(' · ') || 'aucune action vue';
+    return `<div>${new Date(h.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} — ${acts}${h.shown ? ' · <b>montre ' + h.shown.join(' ') + '</b>' : ''}${h.delta ? ` · <span class="${h.delta > 0 ? 'pos' : 'neg'}">${h.delta > 0 ? '+' : ''}${h.delta}</span>` : ''}</div>`;
+  }).join('');
+  $('oppDetail').innerHTML = `<h2>${esc(d.name)}<span class="badge">${esc(d.style.label)}</span></h2>
+    <p class="note">Vu ${ago(d.lastSeen)} · ${d.ownHands} mains suivies par l'appli${d.site ? ` · ${d.site.hands} mains d'après le site` : ''} · fiabilité ${P.conf}</p>
+    <div class="chips">${chips.map(([k, v]) => `<div class="chip"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    <div class="ai"><b>🧠 Profil IA</b><br>${P.lines.map(esc).join(' ')}<br><b>Comment le battre :</b><ul>${P.plan.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <h3 style="margin:.6em 0 .2em;font-size:.95rem">🃏 Derniers coups (${d.log.length})</h3><div class="hands">${hands || '<p class="note">Pas encore de main complète enregistrée.</p>'}</div>`;
+}
+function openOpp() { const l = oppList(); if (!oppSel && l[0]) oppSel = l[0].name; renderOpp(); $('opp').hidden = false; }
+$('statsBtn').onclick = openOpp; $('oppBtn').onclick = openOpp; $('oppClose').onclick = () => { $('opp').hidden = true; countOpp(); };
+function countOpp() { const n = oppList().length; $('oppCount').textContent = n ? `(${n})` : ''; } countOpp();
 $('exportStats').onclick = () => {
   const blob = new Blob([profiles.export()], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `poker-ia-profils-${new Date().toISOString().slice(0, 10)}.json` });
@@ -118,11 +158,11 @@ $('exportStats').onclick = () => {
 };
 $('importStats').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { const n = profiles.import(await f.text()); alert(`${n} profils importés`); $('statsBox').innerHTML = statsTableHTML(profiles.all()); }
+  try { const n = profiles.import(await f.text()); alert(`${n} profils importés`); renderOpp(); }
   catch { alert('Fichier invalide'); }
   e.target.value = '';
 };
-$('resetStats').onclick = () => { if (confirm('Effacer tous les profils ?')) { profiles.reset(); $('statsBox').innerHTML = statsTableHTML([]); } };
+$('resetStats').onclick = () => { if (confirm('Effacer tous les adversaires enregistrés ?')) { profiles.reset(); oppSel = null; renderOpp(); } };
 
 // Déclenchement des photos (c'est là que se joue le coût) :
 //  - 'tour'    : on surveille en local la zone qui s'allume quand c'est à toi, 1 photo par tour (le moins cher)
@@ -132,16 +172,16 @@ let lastThumb = null, lastSent = 0, skipped = 0, turnRef = null, turnFired = fal
 function costTxt() { return `${vision.calls} photo${vision.calls > 1 ? 's' : ''} · ${vision.local ? '💻 gratuit' : (vision.spent * 100).toFixed(2).replace('.', ',') + ' c$'}`; }
 function loop() {
   if (!running) return;
-  if (!inFlight && Date.now() - lastShot >= (cfg.trigger === 'continu' ? cfg.interval : 300)) {
+  if (!inFlight && Date.now() - lastShot >= (cfg.trigger === 'continu' ? cfg.interval : 200)) {
     lastShot = Date.now();
     if (cfg.trigger === 'continu') {
       const th = thumb();
       if (!lastThumb || diff(th, lastThumb) > 6 || Date.now() - lastSent > 20000) { lastThumb = th; shoot(); }
       else { skipped++; $('status').textContent = `💤 ${costTxt()}`; }
     } else if (cfg.trigger === 'tour' && turnRef) {
-      const on = diff(patch(turnRef.x, turnRef.y), turnRef.sample) < 22;
-      if (on && !turnFired) { turnFired = true; setTimeout(() => shoot(true, true), 350); } // petit délai : l'écran finit de s'afficher
-      if (!on) { if (!offSince) offSince = Date.now(); if (Date.now() - offSince > 800) turnFired = false; } else offSince = 0;
+      const on = turnState();
+      if (on && !turnFired) { turnFired = true; setTimeout(() => shoot(true, true), 250); } // petit délai : l'écran finit de s'afficher
+      if (!on) { if (!offSince) offSince = Date.now(); if (Date.now() - offSince > 700) turnFired = false; } else offSince = 0;
       if (!inFlight && !on) $('status').textContent = `👀 j'attends ton tour · ${costTxt()}`;
     }
   }
@@ -153,25 +193,77 @@ function toVideo(cx, cy) {
   const v = $('video'), vr = v.getBoundingClientRect(), k0 = fitK(v, vr);
   return { x: (cx - vr.left - (vr.width - v.videoWidth * k0) / 2) / k0, y: (cy - vr.top - (vr.height - v.videoHeight * k0) / 2) / k0 };
 }
-// Petit échantillon de couleurs autour d'un point (pour reconnaître « c'est mon tour »)
-function patch(x, y) {
-  const v = $('video'), r = Math.max(12, v.videoWidth * 0.03), c = document.createElement('canvas'); c.width = c.height = 8;
-  c.getContext('2d').drawImage(v, x - r, y - r, 2 * r, 2 * r, 0, 0, 8, 8);
-  const d = c.getContext('2d').getImageData(0, 0, 8, 8).data, out = []; for (let i = 0; i < d.length; i += 4) out.push(d[i], d[i + 1], d[i + 2]); return out;
+// « C'est mon tour ? » : on observe une BANDE large autour du point touché (tes boutons Fold/Call/Raise),
+// en couleurs relatives (insensibles aux variations d'exposition de la caméra), et on la compare à
+// deux références : la zone « allumée » (enregistrée quand tu as touché) et la zone « éteinte » (apprise toute seule).
+function zone(x, y) {
+  const v = $('video'), w = v.videoWidth * 0.30, h = v.videoHeight * 0.10, c = document.createElement('canvas'); c.width = 12; c.height = 4;
+  const g = c.getContext('2d'); g.drawImage(v, x - w / 2, y - h / 2, w, h, 0, 0, 12, 4);
+  const d = g.getImageData(0, 0, 12, 4).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += d[i] + d[i + 1] + d[i + 2];
+  m = m / (d.length / 4) / 3 + 1; const out = [];
+  for (let i = 0; i < d.length; i += 4) { const L = (d[i] + d[i + 1] + d[i + 2]) / 3; out.push(L, (d[i] - d[i + 1]) * 1.5, (d[i + 2] - d[i + 1]) * 1.5, L / m * 60); }
+  return out;
 }
+const mix = (a, b, k) => a.map((x, i) => x * (1 - k) + b[i] * k);
+let offRef = null, onStreak = 0, lastOn = null, lastZoneLog = 0;
+function turnState() {
+  const cur = zone(turnRef.x, turnRef.y), dOn = diff(cur, turnRef.sample), dOff = offRef ? diff(cur, offRef) : null;
+  let on;
+  if (offRef) on = dOn < dOff * 0.75;
+  else { on = dOn < 20; if (dOn > 28) { offRef = cur; log('📚 état « éteint » appris'); } } // première fois que la zone change franchement = état « éteint »
+  // s'adapte doucement aux petits mouvements / changements de lumière
+  if (on) turnRef.sample = mix(turnRef.sample, cur, 0.05); else if (offRef) offRef = mix(offRef, cur, 0.05);
+  onStreak = on ? onStreak + 1 : 0;
+  if (on !== lastOn) { log(on ? `🟢 zone allumée (ressemblance ${Math.round(100 * (dOff ?? 40) / (dOn + (dOff ?? 40) + 1e-6))} %)` : '⚫ zone éteinte'); lastOn = on; }
+  if (dbgOn && Date.now() - lastZoneLog > 1500) { lastZoneLog = Date.now(); log(`· zone : écart allumé ${dOn.toFixed(0)} / éteint ${dOff == null ? 'pas encore appris' : dOff.toFixed(0)}`, true); }
+  const m = $('turnMark'); m.classList.toggle('on', on);
+  const sim = offRef ? Math.round(100 * dOff / (dOn + dOff + 1e-6)) : Math.max(0, Math.round(100 - dOn * 2));
+  m.dataset.sim = sim + ' %';
+  return onStreak >= 2; // 2 lectures de suite (0,4 s) pour éviter les faux départs
+}
+// Affiche sur la vidéo la bande surveillée (verte = c'est ton tour)
+function placeMark() {
+  const m = $('turnMark'); if (!turnRef) { m.hidden = true; return; }
+  const v = $('video'), vr = v.getBoundingClientRect(), pr = $('vidPane').getBoundingClientRect(), k0 = fitK(v, vr);
+  const ox = vr.left - pr.left + (vr.width - v.videoWidth * k0) / 2, oy = vr.top - pr.top + (vr.height - v.videoHeight * k0) / 2;
+  const w = v.videoWidth * 0.30 * k0, h = v.videoHeight * 0.10 * k0;
+  Object.assign(m.style, { left: ox + turnRef.x * k0 - w / 2 + 'px', top: oy + turnRef.y * k0 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+  m.hidden = false;
+}
+addEventListener('resize', () => setTimeout(placeMark, 300));
 function setupTrigger() {
   $('calib').hidden = !(cfg.trigger === 'tour' && !turnRef);
   $('status').textContent = cfg.trigger === 'manuel' ? '👆 touche l\'écran quand c\'est ton tour' : cfg.trigger === 'tour' ? (turnRef ? '👀 j\'attends ton tour' : '') : '';
 }
-$('vidPane').addEventListener('click', (e) => {
-  if (e.target.closest('button')) return;
+// Sur iPhone, Safari n'envoie pas toujours « click » quand on touche une vidéo : on écoute le toucher lui-même.
+let lastTap = 0;
+function onTap(e) {
+  if (e.target.closest('button, #logWrap')) return;
+  if (Date.now() - lastTap < 400) return; lastTap = Date.now();
+  const pt = e.changedTouches?.[0] || e;
+  flash(pt.clientX, pt.clientY);
+  log(`👆 toucher reçu (${cfg.trigger})`);
   if (cfg.trigger === 'tour' && (!turnRef || calibrating)) {
-    const p = toVideo(e.clientX, e.clientY);
-    turnRef = { ...p, sample: patch(p.x, p.y) }; turnFired = true; calibrating = false;
-    $('calib').hidden = true; shoot(true, true); // c'est ton tour en ce moment : on analyse tout de suite
-  } else if (cfg.trigger === 'manuel') shoot(true, true);
-});
-$('recalib').onclick = () => { calibrating = true; turnRef = null; $('calib').hidden = false; };
+    if (!e.target.closest('#vidPane')) { $('status').textContent = '📍 touche la zone sur l\'image de GAUCHE'; return; }
+    const p = toVideo(pt.clientX, pt.clientY); log(`📍 zone « mon tour » réglée en ${Math.round(p.x)},${Math.round(p.y)}`);
+    turnRef = { ...p, sample: zone(p.x, p.y) }; offRef = null; onStreak = 2; turnFired = true; calibrating = false;
+    $('calib').hidden = true; placeMark(); shoot(true, true, true); // c'est ton tour en ce moment : on analyse tout de suite
+  } else if (cfg.trigger === 'manuel') {
+    if (inFlight) { $('status').textContent = '⏳ lecture déjà en cours…'; return; }
+    shoot(true, true);
+  }
+}
+function flash(x, y) {
+  const f = document.createElement('div'); f.className = 'tapFx'; f.style.left = x + 'px'; f.style.top = y + 'px';
+  document.body.appendChild(f); setTimeout(() => f.remove(), 600);
+}
+$('vidPane').addEventListener('touchend', onTap, { passive: true });
+$('vidPane').addEventListener('click', onTap);
+// En mode « je touche l'écran », toucher le panneau de droite marche aussi
+$('advice').addEventListener('touchend', (e) => { if (cfg.trigger === 'manuel') onTap(e); }, { passive: true });
+$('advice').addEventListener('click', (e) => { if (cfg.trigger === 'manuel') onTap(e); });
+const calibHTML = $('calib').innerHTML;
+$('recalib').onclick = () => { $('calib').innerHTML = calibHTML; calibrating = true; turnRef = null; offRef = null; placeMark(); $('calib').hidden = false; };
 
 // Zone utile = le rectangle pointillé affiché à l'écran, converti en pixels de la vidéo
 // (la vidéo est affichée en "cover", donc rognée sur les bords).
@@ -204,13 +296,19 @@ function known(r) {
 }
 function grab() { return crop(800).toDataURL('image/jpeg', 0.65).split(',')[1]; } // plus petit = envoyé et lu plus vite
 
-async function shoot(force = false, myTurn = false) {
+async function shoot(force = false, myTurn = false, calib = false) {
   if (inFlight) return;
   inFlight = true; lastSent = Date.now();
+  $('status').textContent = '📸 photo prise, lecture…';
+  if (myTurn) $('advice').innerHTML = '<div class="adv-action" style="background:#2a3546">👁 Je regarde la table…</div>';
   const t0 = performance.now(), shotAt = Date.now();
   const tick = setInterval(() => { $('status').textContent = `👁 lecture… ${((performance.now() - t0) / 1000).toFixed(1)} s`; }, 100);
   try {
+    log(`📤 photo envoyée (${calib ? 'réglage' : myTurn ? 'ton tour détecté' : force ? 'manuel' : 'écran changé'})`);
     const r = await vision.read(grab());
+    log(`📥 lu en ${((performance.now() - t0) / 1000).toFixed(1)} s : ${r.table_visible ? `cartes ${r.hero_cards.join(' ') || '?'} · board ${r.board.join(' ') || '–'} · pot ${r.pot ?? '?'} · à payer ${r.to_call ?? '–'} · à moi ${r.hero_to_act ? 'oui' : 'non'} · joueurs ${r.players.map((p) => p.name + (p.is_hero ? '*' : '') + (p.to_act ? '→' : '')).join(', ')}` : 'pas de table lisible'}`);
+    if (calib && r.table_visible && !r.hero_to_act && r.to_call == null) { log('⚠ au réglage, l\'IA ne voit pas tes boutons'); $('calib').hidden = false; $('calib').innerHTML = '⚠ L\'IA ne voit pas tes boutons d\'action sur cette photo. Si ce n\'était pas ton tour, appuie sur 📍 et <b>retouche la zone quand Fold / Call / Raise sont affichés</b>.'; }
+    for (const pl of r.players) if (pl.hud && !pl.is_hero && pl.name && pl.name !== cfg.pseudo) profiles.siteHud(pl.name, pl.hud);
     if (myTurn && r.table_visible) r.hero_to_act = true; // déclenché parce que c'est ton tour
     showHand(r);
     const ms = Math.round(performance.now() - t0);
@@ -228,47 +326,28 @@ async function shoot(force = false, myTurn = false) {
         const calc = performance.now() - t1, total = performance.now() - t0 + (myTurn && cfg.trigger === 'tour' ? 350 : 0);
         $('advice').innerHTML = adviceHTML(a, { compact: true }) +
           `<p class="speed ${total > 5000 ? 'slow' : ''}">⚡ conseil en <b>${(total / 1000).toFixed(1)} s</b> (lecture ${vision.local ? 'ordi' : 'IA'} ${(ms / 1000).toFixed(1)} s · calcul ${(calc / 1000).toFixed(2)} s)</p>`;
-        $('advice').hidden = false;
+        $('advice').hidden = false; log(`🎯 conseil : ${a.label} (equity ${Math.round(a.equity * 100)} %, calcul ${Math.round(calc)} ms)`);
         if (cfg.voice && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(a.label.replace('(call)', '').replace('(parole)', '')), { lang: 'fr-FR' })); }
       }
     } else if (myTurn || force) {
+      log('❓ pas de conseil : ' + (tracker.lastReason || 'lecture incomplète'));
       $('advice').innerHTML = `<div class="adv-action" style="background:#8e9bae">❓ Pas de conseil</div><p class="adv-why">${!r.table_visible ? 'Je ne vois pas de table : cadre mieux l\'écran.' : 'Raison : ' + (tracker.lastReason || 'lecture incomplète') + '.'}</p>`;
       $('advice').hidden = false;
     } else if (r.table_visible && !r.hero_to_act) {
       $('advice').innerHTML = '<div class="adv-action" style="background:#2a3546">⏳ Pas ton tour</div>';
     }
-  } catch (e) { $('status').textContent = '⚠ ' + describeError(e); }
+  } catch (e) { $('status').textContent = '⚠ ' + describeError(e); log('⚠ erreur : ' + describeError(e)); }
   finally { clearInterval(tick); inFlight = false; }
 }
 
-// ---- Mode photo : l'appareil photo natif de l'iPhone (marche même quand la vidéo est bloquée) ----
-let photoVision = null, photoTracker = null;
-$('photoBtn').onclick = () => { saveCfg(); { const m = needSetup(); if (m) return showErr(m); } photoVision = null; $('photoInput').click(); };
-$('photoInput').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  photoVision ||= makeVision(); photoTracker ||= new Tracker(profiles, cfg.pseudo);
-  $('photoOut').innerHTML = '👁 Lecture de la photo…';
-  try {
-    const img = await createImageBitmap(f);
-    const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const t0 = performance.now();
-    const r = await photoVision.read(c.toDataURL('image/jpeg', 0.75).split(',')[1]);
-    if (!r.table_visible) { $('photoOut').innerHTML = 'Aucune table lisible : reprends la photo plus près et bien en face.'; return; }
-    r.hero_to_act = true; // en mode photo, on photographie quand c'est à nous
-    const state = photoTracker.update(r);
-    const head = `<p class="note">Lu en ${((performance.now() - t0) / 1000).toFixed(1)} s : ${r.hero_cards.join(' ') || '?'} | board ${r.board.join(' ') || '–'} | pot ${r.pot ?? '?'} | ${r.players.length} joueurs · coût total ≈ ${(photoVision.spent * 100).toFixed(2)} centime(s)</p>`;
-    $('photoOut').innerHTML = head + (state ? adviceHTML(advise({ ...state, tournament: cfg.tournoi }, profiles)) : '<p>Je ne vois pas tes 2 cartes ou aucun adversaire : reprends la photo.</p>');
-  } catch (err) { $('photoOut').innerHTML = '⚠ ' + describeError(err); }
-};
 
-// ---- Mode manuel (sans caméra, sans réseau) ----
-$('manualGo').onclick = () => {
-  const cs = (s) => s.trim().split(/[\s,]+/).filter(Boolean).map(parseCard);
-  const hero = cs($('mHero').value), board = cs($('mBoard').value);
-  if (hero.length !== 2 || hero.includes(null) || board.includes(null)) return alert('Cartes au format Ah Kd (T = 10, s/h/d/c).');
-  const n = Math.max(1, Number($('mOpps').value) || 1), toCall = Number($('mCall').value) || 0, pot = Number($('mPot').value) || 0;
-  const state = { board, pot, currentBet: toCall, bb: 10, hero: { name: cfg.pseudo || 'Moi', cards: hero, stack: Number($('mStack').value) || 1000, roundBet: 0 },
-    opponents: Array.from({ length: n }, (_, i) => ({ name: `Adversaire ${i + 1}`, stack: 1000, roundBet: 0, actions: toCall ? [{ street: board.length ? 'flop' : 'preflop', action: board.length ? 'bet' : 'raise' }] : [] })) };
-  $('manualOut').innerHTML = `<div class="cards">${hero.map((c) => cardHTML(c)).join('')} ${board.map((c) => cardHTML(c)).join('')}</div>` + adviceHTML(advise(state, profiles));
-};
+
+// Retire le bandeau « Powered by Netlify » ajouté par l'hébergeur (il gêne en paysage)
+const OURS = new Set(['setup', 'live', 'opp', 'rotate']);
+function killBadge() {
+  for (const el of document.body.children) {
+    if (OURS.has(el.id) || el.tagName === 'SCRIPT' || el.classList.contains('tapFx')) continue;
+    if (/netlify/i.test((el.textContent || '') + (el.outerHTML || '').slice(0, 2000))) { el.remove(); log('🧹 bandeau Netlify retiré'); }
+  }
+}
+new MutationObserver(killBadge).observe(document.body, { childList: true }); killBadge();
