@@ -13,3 +13,9 @@ const js = await build({ entryPoints: ['src/lecteur/main.js'], bundle: true, for
 mkdirSync('ios/PokerEntraineur/web', { recursive: true });
 writeFileSync('ios/PokerEntraineur/web/index.html', readFileSync('src/lecteur/page.html', 'utf8')
   .replace('<script src="lecteur.js"></script>', () => `<script>${js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script>`));
+// Table en un seul fichier, à ouvrir d'un double-clic sur l'ordinateur (sans site ni internet)
+const tb = await build({ entryPoints: ['src/table/main.js'], bundle: true, format: 'iife', minify: true, target: ['safari16'], write: false });
+mkdirSync('ordinateur', { recursive: true });
+let seule = readFileSync('docs/table.html', 'utf8');
+for (const m of seule.match(/<link[^>]*rel="stylesheet"[^>]*>/g) || []) seule = seule.replace(m, () => `<style>${readFileSync('docs/' + m.match(/href="([^"]+)"/)[1], 'utf8')}</style>`);
+writeFileSync('ordinateur/table-poker.html', seule.replace('<script type="module" src="table.js"></script>', () => `<script>${tb.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script>`));
