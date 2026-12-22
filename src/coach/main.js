@@ -1,5 +1,6 @@
 import { Vision, LocalVision, describeError } from './vision.js';
 import { Tracker } from './tracker.js';
+import { HistoryBook } from './history.js';
 import { Profiles } from '../engine/profiles.js';
 import { advise } from '../engine/advisor.js';
 import { parseCard } from '../engine/cards.js';
@@ -9,11 +10,11 @@ import { portrait } from '../engine/profiles.js';
 const $ = (id) => document.getElementById(id);
 const profiles = new Profiles('poker-ia-coach');
 navigator.storage?.persist?.().catch(() => {});
-if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('standaloneWarn').hidden = false;
+if ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) && !location.pathname.endsWith('app.html')) $('standaloneWarn').hidden = false;
 const cfg = JSON.parse(localStorage.getItem('poker-ia-coach-cfg') || '{}');
-['provider', 'ollamaUrl', 'ollamaModel', 'apiKey', 'pseudo', 'interval', 'voice', 'tournoi', 'trigger'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
+['provider', 'ollamaUrl', 'ollamaModel', 'apiKey', 'pseudo', 'interval', 'voice', 'tournoi', 'trigger', 'history'].forEach((k) => { const el = $(k); if (el && cfg[k] != null) el.type === 'checkbox' ? (el.checked = cfg[k]) : (el.value = cfg[k]); });
 
-let vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
+let history = null, histBusy = false, vision, tracker, stream, running = false, inFlight = false, lastShot = 0, lastAdviceKey = '', wakeLock = null;
 
 // Qui lit l'image : Claude (payant, fiable) ou l'IA ouverte de ton ordinateur (gratuit)
 const isLocal = () => cfg.provider === 'ollama';
@@ -37,7 +38,7 @@ $('testLocal').onclick = async () => {
 };
 
 function saveCfg() {
-  Object.assign(cfg, { provider: $('provider').value, ollamaUrl: $('ollamaUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim(), apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', trigger: $('trigger').value, interval: Number($('interval').value), tournoi: $('tournoi').checked, voice: $('voice').checked });
+  Object.assign(cfg, { provider: $('provider').value, ollamaUrl: $('ollamaUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim(), apiKey: $('apiKey').value.trim(), pseudo: $('pseudo').value.trim() || 'Moi', trigger: $('trigger').value, interval: Number($('interval').value), tournoi: $('tournoi').checked, history: $('history').checked, voice: $('voice').checked });
   localStorage.setItem('poker-ia-coach-cfg', JSON.stringify(cfg));
 }
 
@@ -83,7 +84,8 @@ $('start').onclick = async () => {
       }
     }
     vision = makeVision();
-    tracker = new Tracker(profiles, cfg.pseudo);
+    tracker = new Tracker(profiles, cfg.pseudo); tracker.record = !cfg.history;
+    history = new HistoryBook(profiles);
     running = true; setupTrigger(); log(`🎥 caméra ${$('video').videoWidth}×${$('video').videoHeight} · lecture : ${isLocal() ? 'ordi ' + cfg.ollamaModel : 'Claude'} · mode : ${cfg.trigger}`);
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
     loop();
@@ -282,6 +284,18 @@ function crop(max) {
 }
 function thumb() { const c = crop(48); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const g = []; for (let i = 0; i < d.length; i += 4) g.push((d[i] + d[i + 1] + d[i + 2]) / 3); return g; }
 function diff(a, b) { if (a.length !== b.length) return 999; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+// Lecture du panneau HISTORY (image plus détaillée, car le texte y est petit)
+async function readHistory() {
+  if (histBusy || !history) return; histBusy = true;
+  const t0 = performance.now();
+  try {
+    const res = await vision.readHistory(crop(1280).toDataURL('image/jpeg', 0.7).split(',')[1]);
+    const done = history.ingest(res.hs);
+    log(`📜 historique lu en ${((performance.now() - t0) / 1000).toFixed(1)} s : ${res.hs.length} main(s) visible(s)` + (done.length ? `, ${done.length} enregistrée(s) (${done.map((d) => d.actions + ' actions').join(', ')})` : ', rien de nouveau'));
+    if (!res.hs.length) log('⚠ panneau HISTORY non vu : il doit être dans le cadre pointillé');
+  } catch (e) { log('⚠ historique : ' + describeError(e)); }
+  finally { histBusy = false; }
+}
 // Affiche tes 2 cartes (et le board) lues sur la photo
 function showHand(r) {
   if (!r.table_visible) return;
@@ -305,6 +319,7 @@ async function shoot(force = false, myTurn = false, calib = false) {
   const tick = setInterval(() => { $('status').textContent = `👁 lecture… ${((performance.now() - t0) / 1000).toFixed(1)} s`; }, 100);
   try {
     log(`📤 photo envoyée (${calib ? 'réglage' : myTurn ? 'ton tour détecté' : force ? 'manuel' : 'écran changé'})`);
+    if (cfg.history) readHistory(); // en parallèle : ne ralentit pas le conseil
     const r = await vision.read(grab());
     log(`📥 lu en ${((performance.now() - t0) / 1000).toFixed(1)} s : ${r.table_visible ? `cartes ${r.hero_cards.join(' ') || '?'} · board ${r.board.join(' ') || '–'} · pot ${r.pot ?? '?'} · à payer ${r.to_call ?? '–'} · à moi ${r.hero_to_act ? 'oui' : 'non'} · joueurs ${r.players.map((p) => p.name + (p.is_hero ? '*' : '') + (p.to_act ? '→' : '')).join(', ')}` : 'pas de table lisible'}`);
     if (calib && r.table_visible && !r.hero_to_act && r.to_call == null) { log('⚠ au réglage, l\'IA ne voit pas tes boutons'); $('calib').hidden = false; $('calib').innerHTML = '⚠ L\'IA ne voit pas tes boutons d\'action sur cette photo. Si ce n\'était pas ton tour, appuie sur 📍 et <b>retouche la zone quand Fold / Call / Raise sont affichés</b>.'; }

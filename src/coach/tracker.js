@@ -71,6 +71,7 @@ export class Tracker {
 
   finish() {
     const h = this.hand; if (!h || !Object.keys(h.players).length) return;
+    if (this.record === false) { this.hand = null; return; } // l'historique du site s'en charge (plus fiable)
     const showdown = Object.entries(h.showdown).map(([name, c]) => ({ name, cards: c }));
     const players = Object.entries(h.players).map(([name, p]) => ({ name, delta: p.stack != null && h.startStacks[name] != null ? p.stack - h.startStacks[name] : 0 }));
     const winners = players.filter((p) => p.delta > 0).map((p) => p.name);

@@ -54,30 +54,58 @@ Retranscris uniquement ce qui est visible. Si une valeur est illisible, mets nul
 Sous chaque pseudo, certains sites (ex. Winamax) affichent un tapis en BB et des stats « VPIP / PFR / 3bet » suivies du nombre de mains : recopie-les.
 Les cartes s'écrivent rang + couleur : 2-9, T (10), J, Q, K, A puis s (♠), h (♥), d (♦), c (♣). Le Valet = J, la Dame = Q, le Roi = K.`;
 
+// ---- Panneau HISTORY du site (toutes les actions de tous les joueurs, cartes montrées) ----
+const HSCHEMA = {
+  type: 'object', additionalProperties: false, required: ['hs'],
+  properties: { hs: { type: 'array', description: 'mains visibles dans le panneau, de haut en bas', items: {
+    type: 'object', additionalProperties: false, required: ['id', 'b', 'l'],
+    properties: {
+      id: { type: 'string', description: 'numéro de la main (texte après « Hand »), tel quel' },
+      b: { type: 'array', items: { type: 'string' }, description: 'cartes du board visibles (flop, turn, river)' },
+      l: { type: 'array', description: 'lignes d\'action dans l\'ordre', items: {
+        type: 'object', additionalProperties: false, required: ['s', 'n', 'a', 'x', 'c'],
+        properties: {
+          s: { type: 'string', enum: ['p', 'f', 't', 'r', 'd'], description: 'p=préflop f=flop t=turn r=river d=showdown' },
+          n: { type: 'string', description: 'pseudo' },
+          a: { type: 'string', enum: ['sb', 'bb', 'fold', 'check', 'call', 'bet', 'raise', 'show', 'muck', 'win'] },
+          x: { type: ['number', 'null'], description: 'montant en BB (pour raise : le total « to »)' },
+          c: { type: 'array', items: { type: 'string' }, description: 'cartes montrées au showdown, sinon []' },
+        } } },
+    } } } },
+};
+const HIST_SYSTEM = `Tu lis le panneau « HISTORY » (historique des mains) visible sur une photo d'écran de poker. Ignore la table elle-même.
+Pour chaque main visible (bloc « Hand <numéro> »), recopie chaque ligne d'action : Post small blind = sb, Post big blind = bb, Fold, Check, Calls = call, Bets = bet, Raises to = raise (x = le total), « (All-in) » garde le verbe, Shows/cartes montrées au SHOWDOWN = show avec c, Mucks = muck, WINS = win avec x.
+Ignore « requests more time », le chat et « CARDS DEALT » (ce sont tes cartes). Si une main est coupée en haut du panneau, recopie seulement ce qui est visible. Si aucun panneau d'historique n'est visible, hs = [].
+Cartes : rang 2-9, T, J, Q, K, A puis s (♠), h (♥), d (♦), c (♣).`;
+const HIST_KEYS = `
+JSON : hs = liste des mains ; id = numéro ; b = cartes du board ; l = lignes : s = rue (p/f/t/r/d), n = pseudo, a = action, x = montant en BB ou null, c = cartes montrées ou [].`;
+
 export class Vision {
   constructor({ apiKey }) {
     // Clé API stockée uniquement sur ce téléphone ; les requêtes partent directement vers l'API Anthropic.
     this.client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
     this.spent = 0; this.calls = 0; // coût cumulé en dollars
   }
-  async read(jpegBase64) {
+  async read(jpegBase64) { return expand(await this.ask(jpegBase64, SYSTEM, SCHEMA, 'Table ?', 800)); }
+  async readHistory(jpegBase64) { return await this.ask(jpegBase64, HIST_SYSTEM, HSCHEMA, 'Historique ?', 1500); }
+  async ask(jpegBase64, system, schema, question, maxTokens) {
     const res = await this.client.messages.parse({
       model: MODEL,
-      max_tokens: 800,
+      max_tokens: maxTokens,
       // Lire une image ne demande pas de réflexion : on la coupe pour répondre plus vite
       thinking: { type: 'disabled' },
-      output_config: { effort: 'low', format: jsonSchemaOutputFormat(SCHEMA) },
-      system: SYSTEM,
+      output_config: { effort: 'low', format: jsonSchemaOutputFormat(schema) },
+      system,
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegBase64 } },
-        { type: 'text', text: 'Table ?' },
+        { type: 'text', text: question },
       ] }],
     });
     this.calls++;
     this.spent += res.usage.input_tokens * PRICE_IN + res.usage.output_tokens * PRICE_OUT;
     if (res.stop_reason === 'refusal') throw new Error('Lecture refusée par le modèle');
     if (!res.parsed_output) throw new Error('Réponse illisible');
-    return expand(res.parsed_output);
+    return res.parsed_output;
   }
 }
 
@@ -99,16 +127,18 @@ export class LocalVision {
     this.model = (model || '').trim() || DEFAULT_LOCAL_MODEL;
     this.spent = 0; this.calls = 0; this.local = true; // gratuit
   }
-  async read(jpegBase64) {
+  async read(jpegBase64) { return expand(await this.ask(jpegBase64, LOCAL_SYSTEM, SCHEMA, 'Table ?', 600)); }
+  async readHistory(jpegBase64) { return await this.ask(jpegBase64, HIST_SYSTEM + HIST_KEYS, HSCHEMA, 'Historique ?', 1500); }
+  async ask(jpegBase64, system, schema, question, maxTokens) {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
     let r;
     try {
       r = await fetch(this.url + '/api/chat', {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: this.model, stream: false, format: SCHEMA, keep_alive: '30m',
-          options: { temperature: 0, num_predict: 600 },
-          messages: [{ role: 'system', content: LOCAL_SYSTEM }, { role: 'user', content: 'Table ?', images: [jpegBase64] }],
+          model: this.model, stream: false, format: schema, keep_alive: '30m',
+          options: { temperature: 0, num_predict: maxTokens },
+          messages: [{ role: 'system', content: system }, { role: 'user', content: question, images: [jpegBase64] }],
         }),
       });
     } catch (e) {
@@ -124,7 +154,7 @@ export class LocalVision {
     this.calls++;
     let c;
     try { c = JSON.parse(j.message?.content || ''); } catch { throw new Error('Réponse illisible du modèle local'); }
-    return expand(c);
+    return c;
   }
   // Test rapide : l'ordinateur répond-il, et le modèle est-il installé ?
   async check() {
