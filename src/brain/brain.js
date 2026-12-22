@@ -87,12 +87,14 @@ export function think(S0, profiles, { iters = 4000, fmt = S0.fmt || String, rand
   const ms = S.opponents.map((o) => model(o, S, profiles)), n = ms.length, one = n === 1 ? ms[0] : null, pf = percentile(h[0], h[1]);
   const odds = callAmt ? callAmt / (pot + callAmt) : 0, sim = runouts(h, S, ms, iters), eq = sim.eq;
   const margin = S.tournament && callAmt > hero.stack * 0.4 ? 0.05 : 0;
-  let action, amount = 0, why, lesson;
+  let action, amount = 0, why, lesson, evOf = () => null; // evOf(choix, montant) : valeur estimée d'un coup, en jetons
   const set = (a, amt, w, l) => { action = a; amount = amt; why = w; lesson = l; };
   const raiseTo = (x) => { const v = clamp(Math.round(x), minTo, maxTo); return v >= maxTo * 0.6 || v >= eff * 0.75 && eff >= maxTo ? ['allin', maxTo] : ['raise', v]; };
   const passive = (w, l) => (toCall === 0 ? set('check', 0, w, l) : set('fold', 0, w, l));
 
   if (S.street === 'preflop') {
+    const shutIn = callAmt >= hero.stack || S.opponents.every((o) => o.allIn);
+    evOf = (k) => (toCall > 0 && ms.some((m) => m.o.actions.some(isAgg)) ? k === 'fold' ? 0 : k === 'call' ? eq * (shutIn ? 1 : S.inPosition ? 0.97 : 0.86) * (pot + callAmt) - callAmt : null : null);
     const raisers = ms.filter((m) => m.o.actions.some(isAgg)), limpers = ms.filter((m) => !m.o.actions.some(isAgg) && m.o.actions.some((a) => a.action === 'call')).length;
     const behind = Math.max(1, S.behind || 0), isBB = !S.behind, myRaises = hero.actions.filter(isAgg).length;
     const place = isBB ? 'de grosse blinde' : S.dealt === 2 ? 'au bouton, à deux' : behind === 1 ? 'de petite blinde' : behind === 2 ? 'au bouton' : behind === 3 ? 'juste avant le bouton' : 'en début de parole';
@@ -121,6 +123,19 @@ export function think(S0, profiles, { iters = 4000, fmt = S0.fmt || String, rand
     }
   } else {
     const river = S.street === 'river', real = river ? 1 : S.inPosition ? 0.98 : 0.9;
+    const evRaise = (to) => {
+      const put = to - hero.roundBet, a = put / (pot + put);
+      const F = ms.map((m) => (m.o.allIn ? 0 : clamp(m.d.foldEst * (0.55 + a * 1.1) * (toCall > 0 && m.aggressive ? 0.8 : 1), 0.03, 0.85)));
+      let ev = 0, called = 0;
+      for (let t = 0; t < sim.n; t++) {
+        let gain = pot, state = 0, ties = 0, any = false;
+        for (let k = 0; k < sim.K; k++) if (sim.pos[t * sim.K + k] <= 1 - F[k]) { any = true; const o = ms[k].o; gain += Math.max(0, Math.min(to, o.roundBet + o.stack) - o.roundBet); const r = sim.res[t * sim.K + k]; if (r > state) state = r; if (r === 1) ties++; }
+        if (!any) ev += pot; else { called++; const mine = Math.min(put, Math.max(...ms.map((m) => m.o.roundBet + m.o.stack)) - hero.roundBet); ev += state === 2 ? -mine : (gain + mine) / (1 + ties) - mine; }
+      }
+      const pc = called / sim.n; ev /= sim.n;
+      if (!river && to < maxTo) ev -= pc * put * (S.inPosition ? 0.04 : 0.1); // on peut se faire relancer, ou subir la suite du coup
+      return { ev, pc };
+    };
     const options = []; // valeur espérée de chaque coup, en jetons
     options.push(toCall === 0 ? { a: 'check', to: 0, ev: eq * real * pot } : { a: 'fold', to: 0, ev: 0 });
     if (toCall > 0) { const shut = callAmt >= hero.stack || one && one.o.allIn; options.push({ a: 'call', to: callAmt, ev: eq * (shut ? 1 : real) * (pot + callAmt) - callAmt - margin * (pot + callAmt) }); }
@@ -130,19 +145,11 @@ export function think(S0, profiles, { iters = 4000, fmt = S0.fmt || String, rand
       if (hero.stack <= after * 1.6) tos.add(maxTo);
       for (let to of tos) {
         if (to > maxTo * 0.75) to = maxTo;
-        const put = to - hero.roundBet, a = put / (pot + put);
-        const F = ms.map((m) => (m.o.allIn ? 0 : clamp(m.d.foldEst * (0.55 + a * 1.1) * (toCall > 0 && m.aggressive ? 0.8 : 1), 0.03, 0.85)));
-        let ev = 0, called = 0;
-        for (let t = 0; t < sim.n; t++) {
-          let gain = pot, state = 0, ties = 0, any = false;
-          for (let k = 0; k < sim.K; k++) if (sim.pos[t * sim.K + k] <= 1 - F[k]) { any = true; const o = ms[k].o; gain += Math.max(0, Math.min(to, o.roundBet + o.stack) - o.roundBet); const r = sim.res[t * sim.K + k]; if (r > state) state = r; if (r === 1) ties++; }
-          if (!any) ev += pot; else { called++; const mine = Math.min(put, Math.max(...ms.map((m) => m.o.roundBet + m.o.stack)) - hero.roundBet); ev += state === 2 ? -mine : (gain + mine) / (1 + ties) - mine; }
-        }
-        const pc = called / sim.n; ev /= sim.n;
-        if (!river && to < maxTo) ev -= pc * put * (S.inPosition ? 0.04 : 0.1); // on peut se faire relancer, ou subir la suite du coup
+        const { ev, pc } = evRaise(to);
         options.push({ a: to >= maxTo ? 'allin' : S.currentBet ? 'raise' : 'bet', to, ev, foldAll: 1 - pc });
       }
     }
+    evOf = (k, to) => (k === 'raise' ? (canRaise ? evRaise(to).ev : null) : k === 'fold' ? 0 : (options.find((o) => o.a === k) || { ev: null }).ev);
     options.sort((x, y) => y.ev - x.ev);
     let best = options[0]; // coups quasi équivalents : on alterne, pour rester imprévisible
     const near = options.filter((o) => best.ev - o.ev < pot * 0.015); if (near.length > 1) best = near[Math.floor(random() * near.length)];
@@ -157,6 +164,7 @@ export function think(S0, profiles, { iters = 4000, fmt = S0.fmt || String, rand
   let shut = 0; if (action === 'call' && callAmt >= hero.stack) { shut = callAmt; action = 'allin'; amount = maxTo; }
   const me = profiles.derived(hero.name);
   return {
+    kind: shut ? 'call' : action === 'bet' || action === 'allin' ? 'raise' : action, evOf,
     action, amount, equity: eq, potOdds: odds, toCall: callAmt, why, lesson, ms: Date.now() - t0,
     label: shut ? `SUIVRE À TAPIS (${fmt(shut)})` : LABEL[action] + (amount && action !== 'fold' && action !== 'check' ? ` ${action === 'raise' ? 'à ' : ''}${fmt(amount)}` : ''),
     handName: S.board.length ? describe(evaluate([...hero.cards, ...S.board])) : `${shortName(hero.cards[0], hero.cards[1])} : top ${Math.max(1, Math.round(pf * 100))} % des mains de départ`,

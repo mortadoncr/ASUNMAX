@@ -1,13 +1,19 @@
-// Table de poker à projeter : toi contre des bots. Conçue pour être lisible par une caméra.
+// Table de poker : toi contre des bots, avec entraîneur ou conseils en direct.
+import { restore, autosave, saveFile } from '../ui/backup.js'; // en premier : restaure les données avant leur lecture
 import { Table } from './game.js';
 import { botDecide, STYLES, BOT_NAMES } from './bots.js';
 import { Profiles } from '../engine/profiles.js';
 import { think } from '../brain/brain.js';
 import { stateFor } from '../brain/state.js';
+import { Trainer, grade } from '../brain/trainer.js';
+import { cardStr, SUIT_SYM } from '../engine/cards.js';
+const nice2 = (c) => cardStr(c).replace('T', '10').replace(/[shdc]$/, (s) => SUIT_SYM[s]);
 import { cardHTML, adviceHTML, statsTableHTML, esc } from '../ui/render.js';
 
 const $ = (id) => document.getElementById(id);
-const profiles = new Profiles('poker-ia-table');
+const profiles = new Profiles('poker-ia-table'), trainer = new Trainer();
+let feedback = '';
+let toastTimer; function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
 let table, me, lastAct = {}, botTimer = null, autoTimer = null;
 let opts = {}, level = 1, busted = [], finished = false;
 const nice = (x) => { const steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000]; return steps.find((v) => v >= x) || Math.round(x / 100) * 100; };
@@ -20,19 +26,20 @@ let raiseTo = 0, raiseMin = 0, raiseMax = 0;
 $('go').onclick = () => {
   const name = $('name').value.trim() || 'Moi';
   const picks = [...document.querySelectorAll('.botpick:checked')].map((x) => x.value);
-  if (!picks.length) return alert('Choisis au moins un bot');
+  if (!picks.length) return toast('Choisis au moins un bot');
   opts = { bb: +$('optBB').value, depth: +$('optDepth').value, mode: $('optMode').value, speed: +$('optSpeed').value, levelHands: +$('optLevel').value };
   level = 1; busted = []; finished = false;
   table = new Table({ sb: Math.max(1, opts.bb / 2), bb: opts.bb, startStack: opts.bb * opts.depth, onChange: render, onHandEnd });
   table.fmt = bbs;
   me = table.addPlayer({ name });
   for (const st of picks) table.addPlayer({ name: BOT_NAMES[st], isBot: true, style: st });
+  trainer.from = trainer.list.length; feedback = ''; adviceKey = '';
   $('lobby').hidden = true; $('game').hidden = false;
   table.startHand();
 };
 
 function onHandEnd(s) {
-  profiles.recordHand(s);
+  profiles.recordHand(s); autosave();
   if (opts.mode === 'tournoi') {
     for (const p of table.players) if (p.stack === 0 && !busted.includes(p)) busted.push(p);
     const alive = table.players.filter((p) => p.stack > 0);
@@ -44,9 +51,18 @@ function onHandEnd(s) {
 
 function act(action, amount) {
   const h = table.hand; const prevLen = h.actions.length;
+  if (table.toAct() !== me) return;
+  const coach = $('aide').value === 'coach' ? think4me() : null, street = h.street, pot = table.pot(), bb = table.bb, board = h.board.map(nice2).join(' ');
   const err = table.act(me.id, action, amount);
-  if (err) return alert(err);
-  if (h.actions.length > prevLen) lastAct[me.id] = h.actions[prevLen];
+  if (err) return toast(err);
+  const rec = h.actions[prevLen]; if (rec) lastAct[me.id] = rec;
+  if (coach && rec) {
+    const g = grade(coach, rec, { bb, street, pot }), a1 = rec.action, amt = rec.amount ? ` ${a1 === 'raise' ? 'à ' : ''}${bbs(rec.amount)}` : '';
+    const played = { fold: 'se coucher', check: 'check', call: 'suivre', bet: 'miser', raise: 'relancer' }[a1] + amt;
+    feedback = trainer.feedback(g, coach, played);
+    trainer.add({ t: Date.now(), street, level: g.level, cost: g.cost == null ? null : Math.round(g.cost * 100) / 100, mine: g.mine, best: g.best, cards: me.cards.map(nice2).join(' '), board, played, label: coach.label.toLowerCase().replace(/ bb/g, ' BB') });
+    autosave();
+  }
   render();
 }
 
@@ -67,6 +83,11 @@ function scheduleBot() {
 const SPOTS = { 1: [[50, 12]], 2: [[17, 30], [83, 30]], 3: [[14, 46], [50, 12], [86, 46]], 4: [[13, 60], [27, 16], [73, 16], [87, 60]] };
 const HERO = [50, 84];
 let adviceKey = '', advice = null;
+function think4me() { // un seul calcul par situation : le conseil ne change pas tout seul
+  const h = table.hand, k = `${h.number}|${h.actions.length}`;
+  if (k !== adviceKey) { adviceKey = k; advice = think(stateFor(table, me, { tournament: opts.mode === 'tournoi' }), profiles, { fmt: bbs }); }
+  return advice;
+}
 let turnKey = '', turnSince = 0;
 setInterval(() => { const el = document.querySelector('.seat.toact .plast'); if (el) el.textContent = `Réfléchit, ${Math.floor((Date.now() - turnSince) / 1000)} s`; }, 250);
 
@@ -102,13 +123,12 @@ function render() {
     raiseMin = minTo; raiseMax = maxTo; $('raiseRange').min = minTo; $('raiseRange').max = maxTo;
     setRaise(raiseTo);
   }
-  // Cerveau intégré (affichage direct, sans caméra)
-  // Calcul en avance : dès qu'un joueur agit, le conseil est recalculé, sans attendre ton tour
-  if ($('brain').checked && !h.ended && me.inHand && !me.folded && me.stack > 0) {
-    const k = `${h.number}|${h.actions.length}`; // un seul calcul par situation : le conseil ne change pas tout seul
-    if (k !== adviceKey) { adviceKey = k; advice = think(stateFor(table, me, { tournament: opts.mode === 'tournoi' }), profiles, { fmt: bbs }); }
-    const a = advice;
-    $('brainBox').innerHTML = `<p class="pre">${myTurn ? 'À toi de jouer' : 'En avance, si rien ne change avant ton tour'}</p>` + adviceHTML(a); $('brainBox').hidden = false;
+  // Aide : conseils en direct (calculés en avance), ou entraîneur (verdict seulement après ton coup)
+  const aide = $('aide').value;
+  if (aide === 'direct' && !h.ended && me.inHand && !me.folded && me.stack > 0) {
+    $('brainBox').innerHTML = `<p class="pre">${myTurn ? 'À toi de jouer' : 'En avance, si rien ne change avant ton tour'}</p>` + adviceHTML(think4me()); $('brainBox').hidden = false;
+  } else if (aide === 'coach') {
+    $('brainBox').innerHTML = (myTurn ? '<p class="pre">À toi de jouer. Choisis ton coup, le verdict vient après.</p>' : '') + (feedback ? `${myTurn ? '<p class="note">Ton coup précédent :</p>' : ''}${feedback}` : myTurn ? '' : '<p class="note">Joue ton premier coup : l\'entraîneur le comparera à celui du moteur.</p>'); $('brainBox').hidden = false;
   } else $('brainBox').hidden = true;
   if (h.ended) $('result').innerHTML = (h.result.winners || []).map((w) => `${esc(w.name)} gagne ${bbs(w.amount)}${w.hand ? ` avec ${esc(w.hand)}` : ''}`).join('<br>') + `<br><small>Main suivante dans ${opts.speed < 1 ? '2,5' : '5'} s</small>`;
   else $('result').innerHTML = '';
@@ -139,5 +159,11 @@ document.querySelectorAll('[data-frac]').forEach((b) => (b.onclick = () => {
   const target = Math.round(me.roundBet + toCall + Number(b.dataset.frac) * (table.pot() + toCall));
   setRaise(target);
 }));
-$('brain').onchange = () => render();
+$('aide').onchange = () => { try { localStorage.setItem('poker-ia-aide', $('aide').value); } catch {} render(); };
+try { const v = localStorage.getItem('poker-ia-aide'); if (v) $('aide').value = v; } catch {}
+const openReport = () => { $('statsBox').innerHTML = trainer.report(); $('statsDlg').showModal(); $('statsDlg').scrollTop = 0; };
+$('bilanBtn').onclick = openReport; $('bilanLobby').onclick = openReport;
+$('quitBtn').onclick = () => location.reload();
+$('saveBtn').onclick = saveFile;
+$('loadFile').onchange = async () => { const f = $('loadFile').files[0]; if (!f) return; try { restore(await f.text()); autosave(); location.reload(); } catch (e) { toast(e.message.startsWith('Ce fichier') ? e.message : 'Sauvegarde illisible.'); } };
 $('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };

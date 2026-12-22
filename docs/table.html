@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Poker IA · Table</title><link rel="stylesheet" href="style.css">
 <style>
 :root { --room:#141415; --rail:#6b6b6d; --rail2:#39393b; --cloth:#29292b; --cloth2:#1a1a1c; --brass:#d9a441; --plate:#f3eee2; --ink:#1d211e; --soft:#aeaeb2; }
@@ -76,6 +76,24 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
 #raiseRange { accent-color:#e0141e; }
 .pbet { z-index:3; }
 @media (max-width:760px) { .pbet { background:#141415cc; border-radius:99px; padding:.1em .5em .1em .3em; } }
+/* Entraîneur */
+.verdict { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; padding:.55em .7em; border-radius:8px; font-size:1.1rem; color:#fff; background:#4b4b50; }
+.v-bon { background:#12702a; } .v-petite, .v-taille { background:#8a5a00; } .v-erreur { background:#b3400f; } .v-grosse { background:#b90f18; }
+.lesson { background:#10283f; padding:.5em .7em; border-radius:6px; font-size:.92rem; }
+#head select { width:auto; padding:.3em .5em; background:#101011; border-color:#4c4c50; }
+#statsDlg h2 { font-size:1.15rem; margin:.8em 0 .3em; } #statsDlg h3 { font-size:1rem; margin:1em 0 .3em; } #statsDlg { max-height:90dvh; overflow:auto; } #statsDlg .stats { font-size:.95rem; } .worst { margin:.35em 0; }
+.data { display:flex; gap:8px; flex-wrap:wrap; } .data button, .filebtn { background:#2b2b2e; border:1px solid #4c4c50; border-radius:8px; padding:.6em 1em; font-size:1rem; color:#f3eee2 !important; margin:0 !important; cursor:pointer; } .filebtn input { position:absolute; opacity:0; width:1px; height:1px; } .filebtn:focus-within { outline:3px solid var(--brass); }
+#toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#f3eee2; color:#1d211e; padding:.7em 1.1em; border-radius:8px; z-index:50; font-weight:600; } #toast[hidden] { display:none; }
+#game { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } #lobby { padding-left:max(18px,env(safe-area-inset-left)); padding-right:max(18px,env(safe-area-inset-right)); }
+/* iPhone tenu à l'horizontale : tout tient sans défiler, commandes centrées sous le joueur */
+@media (max-height:500px) and (orientation:landscape) {
+  #head { padding:3px 10px; gap:4px 12px; font-size:.78rem; flex-wrap:nowrap; white-space:nowrap; } #head .brand { display:none; } #levelInfo { overflow:hidden; text-overflow:ellipsis; min-width:0; } #head button, #head select { font-size:.78rem; padding:.3em .6em; }
+  #mid { flex-direction:row; } .cloth { inset:9% 6% 12%; border-radius:999px; }
+  .seat { width:104px; } .pcards { height:36px; margin-bottom:2px; } .dealer { top:26px; font-size:.7rem; } .plate { padding:.1em .3em .15em; } .pname, .pstack { font-size:.74rem; line-height:1.25; } .plast { font-size:.64rem; line-height:1.2; min-height:1.2em; }
+  #game .card, #game .card[data-r] { font-size:10px; } #game .card.big, #game .card.big[data-r] { font-size:14px; } #center { top:42%; } #pot { font-size:.85rem; margin-bottom:.15em; } #result { font-size:.76rem; min-height:0; margin:0; line-height:1.25; position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%); width:270px; } .pbet { font-size:.74rem; background:none; padding:0; }
+  #log { display:none; } #dock { min-height:88px; padding:5px 8px; } #actions { gap:5px; width:auto; } #actions .go .main { font-size:.88rem; padding:.5em .6em; min-width:112px; min-height:40px; } #actions .size { gap:5px; font-size:.8rem; flex-wrap:nowrap; } #actions .size button { font-size:.78rem; padding:.4em .55em; min-height:32px; } #raiseAmt { width:64px; padding:.3em .4em; } #raiseRange { width:96px; }
+  #brainBox { width:236px; max-height:none; margin:5px 8px 5px 0; padding:9px; font-size:.78rem; line-height:1.35; } #brainBox p { margin:.45em 0; } #brainBox .verdict { font-size:.92rem; } #brainBox .adv-action { font-size:1.05rem; } #brainBox .lesson, #brainBox .adv-lesson { font-size:.74rem; } #brainBox .note { font-size:.74rem; }
+}
 </style></head><body>
 <div id="lobby" class="wrap"><h1>Table du projet</h1><p>Hold'em sans limite contre des bots, en jetons fictifs.</p>
   <div class="box"><div class="cols"><div><label>Ton pseudo</label><input id="name" value="Moi">
@@ -90,10 +108,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
   <label>Tournoi : les blindes montent ×1,5 toutes les</label><select id="optLevel"><option value="5">5 mains (turbo)</option><option value="8" selected>8 mains</option><option value="12">12 mains</option></select>
   <label>Vitesse des bots</label><select id="optSpeed"><option value="0.5" selected>Rapide</option><option value="1">Normale (les tells de timing sont plus marqués)</option></select>
   </div></div><p><button id="go" class="primary">Lancer la partie</button></p></div>
-  <p class="note">Projette cette page et filme-la avec le coach caméra sur l'iPhone. Tu peux aussi afficher directement le « cerveau » de l'IA à droite.</p></div>
+  <div class="data"><button id="bilanLobby">Mon bilan</button><button id="saveBtn">Sauvegarder mes données</button><label class="filebtn">Restaurer<input id="loadFile" type="file" accept=".json,application/json"></label></div>
+  <p class="note">Tes profils d'adversaires et ton bilan restent sur cet appareil.</p></div>
 <div id="game" hidden>
   <div id="head"><span class="brand">Table du projet</span><span id="handNo"></span><span id="levelInfo"></span><span class="grow"></span>
-    <span>IA autorisée</span><label class="inline"><input id="brain" type="checkbox"> Conseils de l'IA</label><button id="statsBtn">Profils</button></div>
+    <label class="inline">Aide <select id="aide"><option value="coach">Entraîneur</option><option value="direct">Conseils en direct</option><option value="non">Aucune</option></select></label><button id="bilanBtn">Bilan</button><button id="statsBtn">Profils</button><button id="quitBtn">Quitter</button></div>
   <div id="mid"><div id="left"><div id="stage"><div class="cloth"></div>
       <div id="center"><div id="pot"></div><div id="board"></div><div id="result" aria-live="polite"></div></div><div id="seats"></div><div id="log"></div></div>
     <div id="dock"><div id="actions" hidden>
@@ -102,5 +121,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:3px so
         <input id="raiseRange" type="range" aria-label="Montant de la mise"><input id="raiseAmt" type="number" step="any" aria-label="Montant exact en BB"> BB</div></div></div></div>
     <div id="brainBox" class="box" hidden></div></div>
 </div>
+<div id="toast" role="status" hidden></div>
 <dialog id="statsDlg"><div id="statsBox"></div><p><button onclick="this.closest('dialog').close()">Fermer</button></p></dialog>
 <script type="module" src="table.js"></script></body></html>

@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node src/table/sim.test.mjs && node src/brain/fast.test.mjs",
+    "test": "node src/table/sim.test.mjs && node src/brain/fast.test.mjs && node src/brain/trainer.test.mjs",
     "arene": "node src/brain/arena.mjs",
     "build": "node build.mjs"
   },
