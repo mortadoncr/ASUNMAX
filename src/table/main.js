@@ -56,6 +56,12 @@ function scheduleBot() {
   }, d.delay);
 }
 
+// Places autour de la table (toi en bas, puis sens horaire) : [x, y] en %, et position de la mise
+const SPOTS = { 1: [[50, 12]], 2: [[17, 30], [83, 30]], 3: [[14, 46], [50, 12], [86, 46]], 4: [[13, 60], [27, 16], [73, 16], [87, 60]] };
+const HERO = [50, 84];
+let turnKey = '', turnSince = 0;
+setInterval(() => { const el = document.querySelector('.seat.toact .plast'); if (el) el.textContent = `Réfléchit, ${Math.floor((Date.now() - turnSince) / 1000)} s`; }, 250);
+
 const LBL = { fold: 'Couché', check: 'Check', call: 'Suit', bet: 'Mise', raise: 'Relance', allin: 'Tapis' };
 
 function render() {
@@ -63,48 +69,55 @@ function render() {
   const shown = new Map((h.result?.shown || []).map((s) => [s.id, s.cards]));
   $('handNo').textContent = `Main n°${h.number}`;
   $('levelInfo').textContent = `Blindes ${table.sb}/${table.bb}` + (opts.mode === 'tournoi' ? ` · niveau ${level} · prochain dans ${opts.levelHands - (table.handNo % opts.levelHands || opts.levelHands) + 1} main(s)` : ' · partie libre (recave auto)');
-  $('pot').textContent = `Pot total : ${table.pot()}`;
+  $('pot').textContent = `Pot ${table.pot()}`;
   $('board').innerHTML = [0, 1, 2, 3, 4].map((i) => (h.board[i] ? cardHTML(h.board[i], true) : '<span class="card empty big"></span>')).join('');
-  $('seats').innerHTML = table.players.map((p) => {
-    const cards = p.id === me.id || shown.has(p.id) ? (shown.get(p.id) || p.cards).map((c) => cardHTML(c)).join('') : p.inHand && !p.folded ? cardHTML(null) + cardHTML(null) : '';
-    const la = lastAct[p.id] && lastAct[p.id].street === h.street ? LBL[lastAct[p.id].allIn ? 'allin' : lastAct[p.id].action] : p.folded ? 'Couché' : '';
-    return `<div class="seat ${toAct === p ? 'toact' : ''} ${p.folded ? 'folded' : ''} ${p.id === me.id ? 'hero' : ''}">
-      ${p.id === table.buttonId ? '<span class="dealer">D</span>' : ''}
-      <div class="pname">${esc(p.name)}${p.isBot ? ` <small>bot ${esc(STYLES[p.style].label)}</small>` : ''}</div>
-      <div class="pcards">${cards}</div>
-      <div class="pstack">Tapis : ${p.stack}</div>
-      <div class="pbet">${p.roundBet ? `Mise : ${p.roundBet}` : 'Mise : 0'}</div>
-      <div class="plast">${toAct === p ? 'À LUI DE JOUER…' : esc(la)}</div></div>`;
+  const key = toAct ? `${h.number}|${h.actions.length}|${toAct.id}` : '';
+  if (key !== turnKey) { turnKey = key; turnSince = Date.now(); }
+  const mi = table.players.indexOf(me), n = table.players.length;
+  $('seats').innerHTML = table.players.map((p, i) => {
+    const k = (i - mi + n) % n, [x, y] = k === 0 ? HERO : SPOTS[n - 1][k - 1];
+    const bx = k === 0 ? 50 : x + (50 - x) * 0.42, by = k === 0 ? 66 : y + (43 - y) * (x === 50 ? 0.5 : 0.36);
+    const live = p.inHand && !p.folded;
+    const cards = p.id === me.id || shown.has(p.id) ? (shown.get(p.id) || p.cards || []).map((c) => cardHTML(c)).join('') : live ? cardHTML(null) + cardHTML(null) : '';
+    const la = lastAct[p.id] && lastAct[p.id].street === h.street ? LBL[lastAct[p.id].allIn ? 'allin' : lastAct[p.id].action] : '';
+    const state = toAct === p ? `Réfléchit, ${Math.floor((Date.now() - turnSince) / 1000)} s` : p.folded ? 'Couché' : p.stack === 0 && live && !h.ended ? 'À tapis' : la;
+    return `<div class="seat ${toAct === p ? 'toact' : ''} ${p.folded ? 'folded' : ''} ${!p.inHand ? 'out' : ''}" style="--x:${x}%;--y:${y}%">
+      <div class="pcards">${cards}</div>${p.id === table.buttonId ? '<span class="dealer" title="Donneur">D</span>' : ''}
+      <div class="plate"><div class="pname">${esc(p.name)}</div><div class="pstack">${p.stack}</div><div class="plast">${esc(state)}</div></div></div>
+      ${p.roundBet && !h.ended ? `<div class="pbet" style="--bx:${bx}%;--by:${by}%"><span class="chip"></span>${p.roundBet}</div>` : ''}`;
   }).join('');
   const myTurn = toAct === me;
-  $('actions').hidden = !myTurn;
+  $('actions').hidden = !myTurn; $('dock').classList.toggle('turn', myTurn);
   if (myTurn) {
     const toCall = h.currentBet - me.roundBet, minTo = Math.min(h.currentBet + h.minRaise, me.roundBet + me.stack), maxTo = me.roundBet + me.stack;
     $('callBtn').textContent = toCall > 0 ? `Suivre ${Math.min(toCall, me.stack)}` : 'Check';
     $('raiseAmt').min = minTo; $('raiseAmt').max = maxTo; if (+$('raiseAmt').value < minTo || +$('raiseAmt').value > maxTo) $('raiseAmt').value = minTo;
-    $('raiseBtn').textContent = h.currentBet === 0 ? 'Miser' : 'Relancer à';
-    $('turnBanner').hidden = false;
-  } else $('turnBanner').hidden = true;
+    $('raiseRange').min = minTo; $('raiseRange').max = maxTo; $('raiseRange').value = $('raiseAmt').value;
+    raiseLabel();
+  }
   // Cerveau intégré (affichage direct, sans caméra)
-  if ($('brain').checked && myTurn) {
+  // Calcul en avance : dès qu'un joueur agit, le conseil est recalculé, sans attendre ton tour
+  if ($('brain').checked && !h.ended && me.inHand && !me.folded && me.stack > 0) {
     const opponents = table.players.filter((p) => p !== me && p.inHand && !p.folded)
       .map((p) => ({ name: p.name, stack: p.stack, roundBet: p.roundBet, actions: h.actions.filter((a) => a.pid === p.id) }));
     const a = advise({ tournament: opts.mode === 'tournoi', street: h.street, board: h.board, pot: table.pot(), currentBet: h.currentBet, minRaiseTo: h.currentBet + h.minRaise, bb: table.bb,
       hero: { name: me.name, cards: me.cards, stack: me.stack, roundBet: me.roundBet }, opponents }, profiles);
-    $('brainBox').innerHTML = adviceHTML(a); $('brainBox').hidden = false;
+    $('brainBox').innerHTML = `<p class="pre">${myTurn ? 'À toi de jouer' : 'En avance, si rien ne change avant ton tour'}</p>` + adviceHTML(a); $('brainBox').hidden = false;
   } else $('brainBox').hidden = true;
-  if (h.ended) $('result').innerHTML = (h.result.winners || []).map((w) => `🏆 ${esc(w.name)} gagne ${w.amount}${w.hand ? ` avec ${esc(w.hand)}` : ''}`).join('<br>') + '<br><small>Main suivante dans 5 s…</small>';
-  $('result').hidden = !h.ended;
-  $('log').innerHTML = table.log.slice(-12).map(esc).join('<br>');
+  if (h.ended) $('result').innerHTML = (h.result.winners || []).map((w) => `${esc(w.name)} gagne ${w.amount}${w.hand ? ` avec ${esc(w.hand)}` : ''}`).join('<br>') + `<br><small>Main suivante dans ${opts.speed < 1 ? '2,5' : '5'} s</small>`;
+  else $('result').innerHTML = '';
+  $('log').innerHTML = table.log.slice(-3).map(esc).join('<br>');
   if (opts.mode !== 'tournoi') { for (const p of table.players) if (p.stack === 0 && h.ended) p.stack = table.startStack; }
   else if (finished) {
     const order = [table.players.find((p) => p.stack > 0), ...busted.slice().reverse()];
-    $('result').innerHTML = `🏆 ${esc(order[0].name)} remporte le tournoi !<br><small>${order.map((p, i) => `${i + 1}. ${esc(p.name)}`).join(' · ')}</small><br><button onclick="location.reload()">Nouvelle partie</button>`;
-    $('result').hidden = false;
+    $('result').innerHTML = `${esc(order[0].name)} remporte le tournoi !<br><small>${order.map((p, i) => `${i + 1}. ${esc(p.name)}`).join(' · ')}</small><br><button onclick="location.reload()">Nouvelle partie</button>`;
   } else if (me.stack === 0 && h.ended) $('result').innerHTML += `<br><b>Tu es éliminé (${table.players.filter((p) => p.stack > 0).length + 1}e place). La fin du tournoi continue entre bots.</b>`;
   scheduleBot();
 }
 
+function raiseLabel() { const h = table.hand; $('raiseBtn').textContent = `${h.currentBet === 0 ? 'Miser' : 'Relancer à'} ${$('raiseAmt').value}`; }
+$('raiseRange').oninput = () => { $('raiseAmt').value = $('raiseRange').value; raiseLabel(); };
+$('raiseAmt').oninput = () => { $('raiseRange').value = $('raiseAmt').value; raiseLabel(); };
 $('foldBtn').onclick = () => act('fold');
 $('callBtn').onclick = () => act('call');
 $('raiseBtn').onclick = () => act('raise', +$('raiseAmt').value);
@@ -113,6 +126,7 @@ document.querySelectorAll('[data-frac]').forEach((b) => (b.onclick = () => {
   const h = table.hand, toCall = h.currentBet - me.roundBet;
   const target = Math.round(me.roundBet + toCall + Number(b.dataset.frac) * (table.pot() + toCall));
   $('raiseAmt').value = Math.max(+$('raiseAmt').min, Math.min(+$('raiseAmt').max, target));
+  $('raiseRange').value = $('raiseAmt').value; raiseLabel();
 }));
 $('brain').onchange = () => render();
 $('statsBtn').onclick = () => { $('statsBox').innerHTML = statsTableHTML(profiles.all()); $('statsDlg').showModal(); };
